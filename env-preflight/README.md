@@ -32,8 +32,8 @@ Example, in `~/.claude/settings.json`:
     "env-preflight@claude-mods": {
       "options": {
         "environments": [
-          "Test https://test.corp.example.com/app/ deploy-test.yml",
-          "Staging https://staging.corp.example.com/app/ deploy-staging.yml",
+          "Test https://test.corp.example.com/ deploy-test.yml",
+          "Staging https://staging.corp.example.com/ deploy-staging.yml",
           "Tracker https://tracker.example.org/ public"
         ],
         "githubRepo": "example-org/example-app",
@@ -52,7 +52,7 @@ Example, in `~/.claude/settings.json`:
 - **Notices when you're logged out:** the browser landing on a page that matches `loginPattern`, a Playwright run failing with a redirect to login, or a call answered with 401 marks that environment logged out until a later call gets through.
 - **Deploy notifications:** a toast when a running deploy finishes or fails.
 
-A call counts as going to an environment when it names the environment's host, or the last part of its probe URL's path (`app` in the example above). If several environments share a host and the path doesn't say which one, the first listed is assumed.
+A call counts as going to an environment when it names the environment's host, or the last part of its probe URL's path. Two environments on one server can be told apart by path: with `https://apps.example.com/shop.Test/` and `https://apps.example.com/shop.Staging/`, a call naming `shop.Staging` goes to Staging. If several environments share a host and the path doesn't say which one, the first listed is assumed. Give each environment a path that is its own, or none: a path two environments share would match both.
 
 ## Notes
 

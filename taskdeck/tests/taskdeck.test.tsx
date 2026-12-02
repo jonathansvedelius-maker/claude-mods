@@ -22,7 +22,7 @@ test('helpers read ports, output paths and notifications', async () => {
   expect(outputPathFrom('Output is being written to: /etc/passwd')).toBe(undefined)
   expect(outputPathFrom('see /Users/me/.ssh/id_rsa.output')).toBe(undefined)
   expect(isTaskOutput('/private/tmp/claude-501/a/b/tasks/../../../../etc/x.output')).toBe(false)
-  expect(stripAnsi('\x1b]8;;http://evil\x07klick\x1b]8;;\x07 \x1b[31mröd\x1b[0m\x07')).toBe('klick röd')
+  expect(stripAnsi('\x1b]8;;http://evil\x07click\x1b]8;;\x07 \x1b[31mred\x1b[0m\x07')).toBe('click red')
   expect(notificationsIn('<task-notification>\n<task-id>b1</task-id>\n<status>failed</status>\n</task-notification>')).toEqual([{ id: 'b1', status: 'failed' }])
   expect(elapsed(125_000)).toBe('2m 05s')
   expect(portFromCommand('ssh -p 22 host')).toBe(undefined)
@@ -93,12 +93,12 @@ test("the band stacks under another mod's band", async ($, on) => {
   on('tool.call', { tool: 'Bash' }, () => bgShell)
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
-    return <Box><Text>wrapup-knappar</Text></Box>
+    return <Box><Text>other-mod-row</Text></Box>
   })
   await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...BAND })
-    expect(await ui.find({ type: 'Text', text: /wrapup-knappar/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /other-mod-row/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'open' })).toBeDefined()
     await ui.unmount()
   }
@@ -383,13 +383,13 @@ test('only Claude Code task output paths pass, and every terminal control is str
   expect(outputPathFrom('done, see /private/tmp/claude-501/-Users-x/s1/tasks/b2.output')).toBe('/private/tmp/claude-501/-Users-x/s1/tasks/b2.output')
   expect(outputPathFrom('Output is being written to: /tmp/claude-501/-Users-x/s1/tasks/b3.output.')).toBe('/tmp/claude-501/-Users-x/s1/tasks/b3.output')
   // OSC ended by ST, and one never ended (it takes the rest, the safe way)
-  expect(stripAnsi('\x1b]8;;http://u\x1b\\länk\x1b]8;;\x1b\\')).toBe('länk')
-  expect(stripAnsi('före\x1b]0;titel utan slut')).toBe('före')
+  expect(stripAnsi('\x1b]8;;http://u\x1b\\link\x1b]8;;\x1b\\')).toBe('link')
+  expect(stripAnsi('before\x1b]0;title without end')).toBe('before')
   // tab and newline stay; carriage return, DEL and hidden-cursor CSI go
   expect(stripAnsi('a\tb\nc\rd\x7fe\x1b[?25l')).toBe('a\tb\ncde')
   // the 8-bit forms: C1 CSI and OSC, and any stray C1 control
-  expect(stripAnsi('\x9b31mröd\x9b0m')).toBe('röd')
-  expect(stripAnsi('\x9d8;;http://u\x9clänk')).toBe('länk')
+  expect(stripAnsi('\x9b31mred\x9b0m')).toBe('red')
+  expect(stripAnsi('\x9d8;;http://u\x9clink')).toBe('link')
   expect(stripAnsi('x\x85y\x90z')).toBe('xyz')
 })
 

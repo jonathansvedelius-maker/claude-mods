@@ -28,7 +28,7 @@ export type Task = {
 
 /** What the deck learns about a task beyond its record: kept apart so a poll never drops it. */
 export type Extra = {
-  /** What an agent is doing right now ("Läser register.tsx"). */
+  /** What an agent is doing right now ("Reading register.tsx"). */
   activity?: string
   /** Tool calls the agent has made. */
   tools?: number
