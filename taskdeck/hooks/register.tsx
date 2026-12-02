@@ -3,10 +3,28 @@ import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
 import type { Extra, Schedule, Task, TaskKind, TaskStatus } from '../types'
 import type { Hat, Mood } from './live'
-import { meterSvg, METER_H, METER_W, spinnerSvg, SPIN_SIZE } from './svg'
+import {
+  CLAWD_H,
+  CLAWD_W,
+  clawdSvg,
+  meterSvg,
+  METER_H,
+  METER_W,
+  ORBIT_SIZE,
+  orbitSvg,
+  PULSE_H,
+  PULSE_W,
+  pulseSvg,
+  spinnerSvg,
+  SPIN_SIZE,
+  STATUS_SIZE,
+  statusSvg,
+  timelineSvg,
+  timelineWidth,
+} from './svg'
 
 const PANE = 'taskdeck'
-const TITLE = 'Bakgrundsjobb'
+const TITLE = 'Background jobs'
 const CAP = 60
 
 const tasks = atom({ plugin: 'taskdeck', key: 'tasks' } as const, [])
@@ -42,16 +60,21 @@ const KIND_LABEL: Record<Look, string> = {
   agent: 'Agent',
   shell: 'Shell',
   server: 'Server',
-  monitor: 'Bevakare',
+  monitor: 'Monitor',
 }
 const STATUS_LABEL: Record<TaskStatus, string> = {
-  pending: 'startar',
-  running: 'kör',
-  waiting: 'väntar',
-  idle: 'vilar',
-  completed: 'klar',
-  failed: 'misslyckades',
-  killed: 'stoppad',
+  pending: 'starting',
+  running: 'running',
+  waiting: 'waiting',
+  idle: 'idle',
+  completed: 'done',
+  failed: 'failed',
+  killed: 'stopped',
+}
+/** A live status's word colour: waiting and resting read amber, starting dim. */
+const LIVE_STATUS_COLOR: Partial<Record<TaskStatus, string>> = {
+  waiting: '#fbbf24',
+  idle: '#fbbf24',
 }
 const STATUS_GLYPH: Partial<Record<TaskStatus, string>> = {
   completed: '✓',
@@ -273,34 +296,34 @@ const tailShells = async ($: $) => {
 
 const basename = (p: unknown) => String(p ?? '').split('/').filter(Boolean).pop() ?? ''
 
-/** One line on what a tool call does, for an agent's card ("Läser register.tsx"). */
+/** One line on what a tool call does, for an agent's card ("Reading register.tsx"). */
 export const activityOf = (tool: string, input: Record<string, unknown>): string => {
   const q = (v: unknown) => clip(String(v ?? ''), 40)
   switch (tool) {
     case 'Read':
-      return `Läser ${basename(input.file_path)}`
+      return `Reading ${basename(input.file_path)}`
     case 'Edit':
     case 'MultiEdit':
     case 'Write':
     case 'NotebookEdit':
-      return `Ändrar ${basename(input.file_path ?? input.notebook_path)}`
+      return `Editing ${basename(input.file_path ?? input.notebook_path)}`
     case 'Grep':
-      return `Söker "${q(input.pattern)}"`
+      return `Searching "${q(input.pattern)}"`
     case 'Glob':
-      return `Letar filer ${q(input.pattern)}`
+      return `Finding files ${q(input.pattern)}`
     case 'Bash':
-      return `Kör ${q(essence(String(input.command ?? '')))}`
+      return `Running ${q(essence(String(input.command ?? '')))}`
     case 'WebFetch':
-      return `Hämtar ${q(String(input.url ?? '').replace(/^https?:\/\//, ''))}`
+      return `Fetching ${q(String(input.url ?? '').replace(/^https?:\/\//, ''))}`
     case 'WebSearch':
-      return `Söker på webben "${q(input.query)}"`
+      return `Searching the web "${q(input.query)}"`
     case 'Agent':
     case 'Task':
-      return `Startar underagent ${q(input.description)}`
+      return `Starting subagent ${q(input.description)}`
     case 'TodoWrite':
-      return 'Uppdaterar sin att-göra-lista'
+      return 'Updating its todo list'
     case 'ToolSearch':
-      return 'Laddar verktyg'
+      return 'Loading tools'
     default:
       return tool.startsWith('mcp__') ? `MCP ${tool.split('__').slice(1).join(' · ')}` : tool
   }
@@ -445,7 +468,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'taskdeck',
-      description: 'Visa eller dölj bakgrundsjobben (agenter, shell, servrar, bevakare) i en panel',
+      description: 'Show or hide background jobs (agents, shells, servers, monitors) in a pane',
     })
 
     let beat = 0
@@ -473,7 +496,7 @@ export const register: Register = on => {
   on('command.run', { command: 'taskdeck' }, async $ => {
     const wasOpen = (await $.ui.panes()).some(p => p.id === PANE)
     await togglePane($)
-    return { text: wasOpen ? 'Panelen för bakgrundsjobb är stängd.' : 'Panelen för bakgrundsjobb är öppen.' }
+    return { text: wasOpen ? 'Background jobs pane closed.' : 'Background jobs pane open.' }
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
@@ -511,7 +534,7 @@ export const register: Register = on => {
         ...old,
         id,
         kind: 'monitor',
-        title: input.description || 'Bevakare',
+        title: input.description || 'Monitor',
         detail: input.command ? clip(essence(input.command), 200) : input.ws?.url,
         status: 'running',
         startedAt: old?.startedAt ?? now,
@@ -625,7 +648,7 @@ export const register: Register = on => {
     if (r?.stopped || e.stop) {
       await update($, schedules, l => l.filter(s => s.id !== 'wakeup'))
     } else if (r?.scheduledFor) {
-      const wake: Schedule = { id: 'wakeup', label: clip(e.reason || e.prompt || 'Väckning', 80), recurring: false, nextAt: r.scheduledFor }
+      const wake: Schedule = { id: 'wakeup', label: clip(e.reason || e.prompt || 'Wakeup', 80), recurring: false, nextAt: r.scheduledFor }
       await update($, schedules, l => [...l.filter(s => s.id !== 'wakeup'), wake])
     }
     return ran
@@ -720,16 +743,16 @@ export const register: Register = on => {
       try {
         const ran = await $.tool.call({ tool: 'TaskStop', task_id: t.id })
         if ('deny' in ran && ran.deny) {
-          $.ui.toast(`Stoppet nekades: ${ran.deny}`)
+          $.ui.toast(`Stop refused: ${ran.deny}`)
           return
         }
         if (ran.isError && !/no task found|not running|already/i.test(ran.text ?? '')) {
-          $.ui.toast(`Kunde inte stoppa ${t.title}: ${ran.text ?? 'okänt fel'}`)
+          $.ui.toast(`Could not stop ${t.title}: ${ran.text ?? 'unknown error'}`)
           return
         }
         await finish($, t.id, 'killed')
       } catch {
-        $.ui.toast(`Kunde inte stoppa ${t.title}`)
+        $.ui.toast(`Could not stop ${t.title}`)
       }
     }
     const clear = async () => {
@@ -740,13 +763,17 @@ export const register: Register = on => {
         update($, tasks, l => l.filter(isLive)),
         update($, showAll, () => false),
       ])
-      $.ui.toast(`Rensade ${done.length} klara jobb`)
+      $.ui.toast(`Cleared ${done.length} finished ${done.length === 1 ? 'job' : 'jobs'}`)
     }
 
+    // Svg surfaces draw the moving parts as vector art that animates by itself;
+    // the terminal ticks its text versions in a Client.
     const spinner = (t: Task) =>
-      Client
-        ? <Client key={`spin-${t.id}`} module="./live.tsx" props={{ part: 'spin', color: colorOf(t), offset }} />
-        : <Text color={colorOf(t)}>●</Text>
+      Svg
+        ? <Svg key={`spin-${t.id}`} source={spinnerSvg(colorOf(t))} alt={STATUS_LABEL[t.status]} width={SPIN_SIZE} height={SPIN_SIZE} isInteractive />
+        : Client
+          ? <Client key={`spin-${t.id}`} module="./live.tsx" props={{ part: 'spin', color: colorOf(t), offset }} />
+          : <Text color={colorOf(t)}>●</Text>
     const clock = (t: Task) =>
       Client
         ? <Client key={`time-${t.id}`} module="./live.tsx" props={{ part: 'time', startedAt: t.startedAt, offset }} />
@@ -763,15 +790,24 @@ export const register: Register = on => {
       )
     }
 
-    const mascot = (t: Task) =>
-      Client && hasMascot
+    const mascot = (t: Task) => {
+      if (!hasMascot) return undefined
+      if (Svg) {
+        return (
+          <Box key={`mascot-box-${t.id}`} flexShrink={0}>
+            <Svg key={`mascot-${t.id}`} source={clawdSvg(hatOf(t), moodOf(t))} alt={`Clawd, ${STATUS_LABEL[t.status]}`} width={CLAWD_W} height={CLAWD_H + 1} isInteractive />
+          </Box>
+        )
+      }
+      return Client
         ? <Client key={`mascot-${t.id}`} module="./live.tsx" props={{ part: 'mascot', hat: hatOf(t), mood: moodOf(t), offset, isTerminal: e.surface === 'terminal' }} width={6} />
         : undefined
+    }
 
     const brainOf = (t: Task) => {
       const x = more[t.id]
       if (t.kind !== 'agent' || (!x?.model && !x?.effort)) return undefined
-      return `${x.model ? prettyModel(x.model) : 'ärvd modell'}${x.effort ? ` · ${x.effort}` : ''}`
+      return `${x.model ? prettyModel(x.model) : 'inherited model'}${x.effort ? ` · ${x.effort}` : ''}`
     }
 
     /** Context fill as a small bar, and the run's estimated cost. */
@@ -785,7 +821,7 @@ export const register: Register = on => {
       const m = seen[t.id]
       const isMoving = m !== undefined && m.pct === pct && now - m.at < ANIM_MS
       const bar = Svg
-        ? <Svg source={meterSvg(pct, isMoving ? m.from : pct, isMoving)} alt={`Kontext ${pct}% använd`} width={METER_W} height={METER_H} isInteractive />
+        ? <Svg source={meterSvg(pct, isMoving ? m.from : pct, isMoving)} alt={`Context ${pct}% used`} width={METER_W} height={METER_H} isInteractive />
         : (
           <Box width={10} height={1} flexShrink={0} flexDirection="row" backgroundColor="#3f3f46">
             {pct > 0 && <Box width={`${Math.max(10, pct)}%`} height={1} backgroundColor={tone} />}
@@ -804,9 +840,17 @@ export const register: Register = on => {
     const health = (t: Task) => {
       const h = more[t.id]?.health
       if (t.port === undefined || !h) return undefined
-      return h.code !== null
-        ? <Text color={h.code < 500 ? 'success' : 'warning'}>● svarar {h.code} · {h.ms} ms</Text>
-        : <Text color="error">○ svarar inte på :{t.port}</Text>
+      const isUp = h.code !== null && h.code < 500
+      const words = h.code !== null
+        ? <Text color={isUp ? 'success' : 'warning'}>{Svg ? '' : '● '}responds {h.code} · {h.ms} ms</Text>
+        : <Text color="error">{Svg ? '' : '○ '}no response on :{t.port}</Text>
+      if (!Svg) return words
+      return (
+        <Box flexDirection="row" gap={1} alignItems="center">
+          <Svg key={`pulse-${t.id}`} source={pulseSvg(isUp)} alt={isUp ? 'Server responds' : 'Server does not respond'} width={PULSE_W} height={PULSE_H} isInteractive />
+          {words}
+        </Box>
+      )
     }
 
     const card = (t: Task) => {
@@ -826,12 +870,14 @@ export const register: Register = on => {
                 <Text bold wrap="truncate-end">{t.title}</Text>
               </Box>
               {clock(t)}
-              <Button key={stopKey} label={isArmed === stopKey ? 'Säker?' : 'Stoppa'} variant={isArmed === stopKey ? 'primary' : undefined} plain dimColor={isArmed !== stopKey} onPress={stop(t)} />
+              <Button key={stopKey} label={isArmed === stopKey ? 'Sure? Stop' : 'Stop'} variant={isArmed === stopKey ? 'primary' : undefined} plain dimColor={isArmed !== stopKey} onPress={stop(t)} />
             </Box>
             {/* one line of facts: kind · status · model · effort */}
             <Box flexDirection="row" flexWrap="wrap" columnGap={1} overflow="hidden">
               <Text color={KIND_COLOR[k]}>{kind}</Text>
-              <Text dimColor>· {STATUS_LABEL[t.status]}</Text>
+              {LIVE_STATUS_COLOR[t.status]
+                ? <Text color={LIVE_STATUS_COLOR[t.status]}>· {STATUS_LABEL[t.status]}</Text>
+                : <Text dimColor>· {STATUS_LABEL[t.status]}</Text>}
               {brain !== undefined && <Text color={KIND_COLOR.agent}>· {brain}</Text>}
               {t.port !== undefined && (Link
                 ? <Link href={`http://localhost:${t.port}`} label={`localhost:${t.port} ↗`} />
@@ -841,10 +887,10 @@ export const register: Register = on => {
               <Box flexDirection="row" gap={1}>
                 <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
                   <Text color={x?.activity ? undefined : 'subtle'} dimColor wrap="truncate-end">
-                    › {x?.activity ?? 'tänker…'}
+                    › {x?.activity ?? 'thinking…'}
                   </Text>
                 </Box>
-                {(x?.tools ?? 0) > 0 && <Text dimColor>{x?.tools} verktyg</Text>}
+                {(x?.tools ?? 0) > 0 && <Text dimColor>{x?.tools} {x?.tools === 1 ? 'tool' : 'tools'}</Text>}
               </Box>
             )}
             {meter(t)}
@@ -893,17 +939,30 @@ export const register: Register = on => {
       const x = more[t.id]
       const ran = elapsed((t.endedAt ?? now) - t.startedAt)
       const facts = [
-        x?.tools ? `${x.tools} verktyg` : undefined,
+        x?.tools ? `${x.tools} ${x.tools === 1 ? 'tool' : 'tools'}` : undefined,
         x?.tokens ? `${tokens(x.tokens)} tok` : undefined,
         x?.costUsd ? `≈${fmtCost(x.costUsd)}` : undefined,
         x?.model ? prettyModel(x.model) + (x.effort ? ` ${x.effort}` : '') : undefined,
       ].filter(Boolean)
+      // a mark that just arrived plays in once: the ring pops, the check draws
+      const isFresh = t.endedAt !== undefined && now - t.endedAt < ANIM_MS
+      const ended = t.status === 'failed' || t.status === 'killed' ? t.status : 'completed'
+      const mark = Svg
+        ? (
+          <Box flexShrink={0} alignSelf="center">
+            <Svg key={`mark-${t.id}`} source={statusSvg(ended, isFresh)} alt={STATUS_LABEL[t.status]} width={STATUS_SIZE} height={STATUS_SIZE} isInteractive />
+          </Box>
+        )
+        : <Text color={colorOf(t)}>{STATUS_GLYPH[t.status] ?? '•'}</Text>
       return (
         <Box key={`done-${t.id}`} flexDirection="column">
           <Box flexDirection="row" gap={1}>
-            <Text color={colorOf(t)}>{STATUS_GLYPH[t.status] ?? '•'}</Text>
+            {mark}
             <Box flexGrow={1} flexShrink={1}>
-              <Text dimColor wrap="truncate-end">{t.title}</Text>
+              {/* a failure keeps its colour: it is the one row to read */}
+              {t.status === 'failed'
+                ? <Text color="error" wrap="truncate-end">{t.title}</Text>
+                : <Text dimColor wrap="truncate-end">{t.title}</Text>}
             </Box>
             <Text dimColor>{isNarrow ? ran : [ran, ...facts].join(' · ')}</Text>
           </Box>
@@ -930,7 +989,7 @@ export const register: Register = on => {
         {s.when !== undefined && !isNarrow && <Text dimColor>{clip(s.when, 24)}</Text>}
         {s.nextAt !== undefined && (Client
           ? <Client key={`count-${s.id}`} module="./live.tsx" props={{ part: 'countdown', at: s.nextAt, offset }} />
-          : <Text color={SCHEDULE_COLOR}>om {elapsed(s.nextAt - now)}</Text>)}
+          : <Text color={SCHEDULE_COLOR}>in {elapsed(s.nextAt - now)}</Text>)}
       </Box>
     )
 
@@ -938,6 +997,10 @@ export const register: Register = on => {
       .slice(0, 6)
       .sort((a, b) => a.startedAt - b.startedAt)
       .map(t => ({ label: t.title, color: colorOf(t), start: t.startedAt, end: isLive(t) ? null : t.endedAt ?? now }))
+
+    // the timeline's clock step: a twentieth of what it spans, 5 s to a minute
+    const laneStart = lanes.length ? Math.min(...lanes.map(l => l.start)) : now
+    const tick = Math.max(5000, Math.min(60_000, Math.round((now - laneStart) / 20 / 1000) * 1000))
 
     const shown = isAll ? done.slice(0, 30) : done.slice(0, 5)
 
@@ -950,57 +1013,76 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-          {stat('agent', 'agent', 'agenter')}
-          {stat('server', 'server', 'servrar')}
-          {count('shell', true) > 0 && stat('shell', 'shell', 'shell')}
-          {count('monitor', true) > 0 && stat('monitor', 'bevakare', 'bevakare')}
+          {stat('agent', 'agent', 'agents')}
+          {stat('server', 'server', 'servers')}
+          {count('shell', true) > 0 && stat('shell', 'shell', 'shells')}
+          {count('monitor', true) > 0 && stat('monitor', 'monitor', 'monitors')}
           {planned.length > 0 && (
             <Box flexDirection="row">
               <Text color={SCHEDULE_COLOR} bold>⏰ {planned.length} </Text>
-              <Text dimColor>schemalagt</Text>
+              <Text dimColor>scheduled</Text>
             </Box>
           )}
         </Box>
 
         {totalTokens > 0 && (
-          <Text dimColor>
-            ≈{fmtCost(totalCost)} · {tokens(totalTokens)} tok · {elapsed(span)} för {runs.length} {runs.length === 1 ? 'agent' : 'agenter'}
-          </Text>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+            <Text bold>≈{fmtCost(totalCost)}</Text>
+            <Text dimColor>· {tokens(totalTokens)} tok · {elapsed(span)} · {runs.length} {runs.length === 1 ? 'agent' : 'agents'} this session</Text>
+          </Box>
         )}
 
-        {list.length === 0 && planned.length === 0 && <Text dimColor>Inget körs i bakgrunden. Starta en agent eller en server så syns den här.</Text>}
+        {list.length === 0 && planned.length === 0 && (
+          <Box flexDirection="row" gap={2} alignItems="center">
+            {Svg && <Svg key="idle" source={clawdSvg('beanie', 'wait')} alt="Clawd waiting" width={CLAWD_W} height={CLAWD_H + 1} isInteractive />}
+            <Box flexDirection="column" flexShrink={1}>
+              <Text>Nothing is running in the background.</Text>
+              <Text dimColor>Agents, servers, background shells and monitors show up here when they start.</Text>
+            </Box>
+          </Box>
+        )}
 
         {live.length > 0 && (
           <Box flexDirection="column">
-            <Text dimColor bold>AKTIVA · {live.length}</Text>
+            <Text dimColor bold>ACTIVE · {live.length}</Text>
             {cards(live)}
           </Box>
         )}
 
         {planned.length > 0 && (
           <Box flexDirection="column">
-            <Text dimColor bold>SCHEMALAGT · {planned.length}</Text>
+            <Text dimColor bold>SCHEDULED · {planned.length}</Text>
             {planned.map(plan)}
           </Box>
         )}
 
         {/* the timeline after the cards, and only where there is room for it */}
-        {Client && !isNarrow && lanes.length > 0 && (
+        {(Svg || Client) && !isNarrow && lanes.length > 0 && (
           <Box flexDirection="column">
-            <Text dimColor bold>TIDSLINJE</Text>
-            <Client key="timeline" module="./live.tsx" props={{ part: 'timeline', lanes, offset }} width="100%" />
+            <Text dimColor bold>TIMELINE</Text>
+            {Svg
+              ? (
+                <Svg
+                  key="timeline"
+                  // rounded so a redraw within the same few seconds keeps the drawing (and its animation) as it is
+                  source={timelineSvg(lanes, Math.floor(now / tick) * tick, timelineWidth(cols))}
+                  alt={`Timeline: ${lanes.map(l => l.label).join(', ')}`}
+                  isInteractive
+                />
+              )
+              : Client && <Client key="timeline" module="./live.tsx" props={{ part: 'timeline', lanes, offset }} width="100%" />}
           </Box>
         )}
 
         {done.length > 0 && (
           <Box flexDirection="column">
             <Box flexDirection="row" justifyContent="space-between">
-              <Text dimColor bold>KLARA · {done.length}</Text>
-              <Button key="clear" label={isArmed === 'clear' ? `Säker? Rensa ${done.length}` : 'Rensa'} variant={isArmed === 'clear' ? 'primary' : undefined} plain dimColor={isArmed !== 'clear'} onPress={clear} />
+              <Text dimColor bold>DONE · {done.length}</Text>
+              <Button key="clear" label={isArmed === 'clear' ? `Sure? Clear ${done.length}` : 'Clear'} variant={isArmed === 'clear' ? 'primary' : undefined} plain dimColor={isArmed !== 'clear'} onPress={clear} />
             </Box>
             {shown.map(row)}
             {done.length > 5 && (
-              <Button key="more" label={isAll ? 'Visa färre' : `Visa ${Math.min(done.length, 30) - 5} till`} plain dimColor onPress={() => update($, showAll, v => !v)} />
+              <Button key="more" label={isAll ? 'Show fewer' : `Show ${Math.min(done.length, 30) - 5} more`} plain dimColor onPress={() => update($, showAll, v => !v)} />
             )}
           </Box>
         )}
@@ -1012,8 +1094,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
-    // Stacked under whatever another mod draws here (a status row, a row of
-    // buttons), so neither hides the other.
+    // Stacked under whatever another mod draws here, so neither hides the
+    // other.
     const below = await next(e)
     const live = ((await read($, tasks)) as Task[]).filter(isLive)
 
@@ -1025,7 +1107,7 @@ export const register: Register = on => {
     // band's first row, rather than on a line of its own where the native
     // button's inset knocks it out of line with the text above.
     if (live.length === 0) {
-      const quiet = <Button key="open" label="Bakgrundsjobb" plain dimColor onPress={() => void togglePane($)} />
+      const quiet = <Button key="open" label="Background jobs" plain dimColor onPress={() => void togglePane($)} />
       return hasContent(below) ? (
         // nowrap + a shrinkable left column: a desktop row wraps by default,
         // which would drop the button onto a line of its own.
@@ -1049,10 +1131,10 @@ export const register: Register = on => {
 
     const parts = (
       [
-        ['agent', 'agent', 'agenter'],
-        ['server', 'server', 'servrar'],
-        ['shell', 'shell', 'shell'],
-        ['monitor', 'bevakare', 'bevakare'],
+        ['agent', 'agent', 'agents'],
+        ['server', 'server', 'servers'],
+        ['shell', 'shell', 'shells'],
+        ['monitor', 'monitor', 'monitors'],
       ] as const
     )
       .map(([k, one, many]) => [k, live.filter(t => lookOf(t) === k).length, one, many] as const)
@@ -1063,17 +1145,17 @@ export const register: Register = on => {
     const row = (
       <Box flexDirection="row" gap={1} {...(Svg ? { alignItems: 'center' as const } : {})}>
         {Svg && lead
-          ? <Svg source={spinnerSvg(colorOf(lead))} alt="Bakgrundsjobb kör" width={SPIN_SIZE} height={SPIN_SIZE} isInteractive />
+          ? <Svg key="band-orbit" source={orbitSvg(live.map(colorOf))} alt={`${live.length} background ${live.length === 1 ? 'job' : 'jobs'} running`} width={ORBIT_SIZE} height={ORBIT_SIZE} isInteractive />
           : Client && lead
           ? <Client key="band-spin" module="./live.tsx" props={{ part: 'spin', color: colorOf(lead), offset }} />
           : <Text color={lead ? colorOf(lead) : 'subtle'}>●</Text>}
         {isNarrow
-          ? <Text>{live.length} {live.length === 1 ? 'jobb' : 'jobb'} igång</Text>
+          ? <Text>{live.length} {live.length === 1 ? 'job' : 'jobs'} running</Text>
           : parts.map(([k, n, one, many]) => (
               <Text color={KIND_COLOR[k]}>{n} {n === 1 ? one : many}</Text>
             ))}
         {!isNarrow && ports.length > 0 && <Text dimColor>{ports.join(' ')}</Text>}
-        <Button key="open" label="Visa" plain onPress={() => void togglePane($)} />
+        <Button key="open" label="Show" plain onPress={() => void togglePane($)} />
       </Box>
     )
 

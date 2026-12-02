@@ -6,7 +6,7 @@ Three mods for [Claude Code](https://claude.com/claude-code). They work in the d
 | --- | --- |
 | [aurora-backdrop](aurora-backdrop) | A slow, moving scene behind the conversation, with a matching colour theme in light and dark. Fourteen scenes, switched with `/backdrop`. In the terminal it becomes an animated band above the prompt. |
 | [session-line](session-line) | One line above the prompt: how full the context window is, and a progress bar for the session's task list. |
-| [taskdeck](taskdeck) | A live pane of background work: subagents, background shells, dev servers and monitors, with a small mascot per job. The interface is in Swedish. |
+| [taskdeck](taskdeck) | A live pane of background work: subagents, background shells, dev servers and monitors, animated, with a small mascot per job. |
 
 ## Install
 

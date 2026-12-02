@@ -1,6 +1,6 @@
 {
   "name": "taskdeck",
-  "version": "1.8.1",
+  "version": "2.0.0",
   "description": "Live, animated deck of background work: subagents, background shells, dev servers and monitors",
   "types": "./types/index.d.ts"
 }

@@ -1,54 +1,64 @@
 # taskdeck
 
-En levande översikt över det som kör i bakgrunden: subagenter, bakgrunds-shell, dev-servrar och bevakare (Monitor).
+A live overview of what runs in the background: subagents, background shells, dev servers and monitors.
 
-## Vad den visar
+## What it shows
 
-**Panelen** öppnas och stängs med `/taskdeck`, eller med knappen ▣ Bakgrundsjobb i bandet ovanför prompten, som alltid syns. Den innehåller:
+**The pane** opens and closes with `/taskdeck`, or with the **Background jobs** button in the band above the prompt, which is always there. It holds:
 
-- **Statistikrad**: antal aktiva agenter och servrar, och shell/bevakare om sådana har körts i sessionen.
-- **Tidslinje**: upp till sex jobb som staplar, från första start fram till "nu".
-- **Aktiva kort**: spinner, titel, hur länge jobbet kört, typ och status, en `localhost:PORT ↗`-länk om en port hittats, sista raden jobbet skrev ut, och en **Stoppa**-knapp (kör `TaskStop`). Hovra så syns hela kommandot.
-- **Klara**: de 12 senast avslutade jobben (✓ klar, ✕ misslyckades, ■ stoppad) med körtid. **Rensa** tar bort dem för gott, även agenter som agentlistan fortfarande rapporterar.
+- **Stats row**: how many agents and servers are active, plus shells and monitors once any have run this session.
+- **Timeline**: up to six jobs as bars, from the first start up to "now".
+- **Active cards**: spinner, title, how long the job has run, kind and status, a `localhost:PORT ↗` link when a port was found, the last line the job printed, and a **Stop** button (runs `TaskStop`). Hover to see the whole command.
+- **Done**: the most recently finished jobs (✓ done, ✕ failed, ■ stopped) with their run time. **Clear** removes them for good, even agents the agent list still reports.
 
-**Mer än den inbyggda listan:**
+**More than the built-in list:**
 
-- **Vad agenten gör just nu**: varje verktygsanrop i agentens loop blir en rad på kortet ("› Läser register.tsx", "› Kör npm test") plus antal verktygsanrop.
-- **Agentens svar och kostnad**: när en agent är klar visas första raden av svaret, körtid, antal verktyg och tokens under Klara.
-- **Lever servern?** Varje server med port pingas var 5:e sekund: "● svarar 200 · 12 ms" eller "○ svarar inte", så en död server syns direkt.
-- **Schemalagt**: `/loop`, ScheduleWakeup och CronCreate visas med nedräkning ("om 4m 12s") eller schema, och städas när de har körts eller tagits bort.
+- **What the agent is doing right now**: every tool call in the agent's loop becomes a line on its card ("› Reading register.tsx", "› Running npm test"), plus a count of tool calls.
+- **The agent's answer and cost**: when an agent finishes, Done shows the first line of its answer, run time, tool count and tokens.
+- **Is the server alive?** Every server with a port is pinged every 5 seconds: "responds 200 · 12 ms" or "no response on :PORT", so a dead server shows at once.
+- **Scheduled**: `/loop`, ScheduleWakeup and CronCreate show with a countdown ("in 4m 12s") or their schedule, and are cleared once they have fired or been deleted.
 
-**Kontext och kostnad** (idé från savvy-progress): varje agentkort har en liten stapel för hur full kontexten är (lila, gul från 50 %, röd från 80 %) och en uppskattad kostnad. Överst står summan för sessionens agenter: ≈kostnad, tokens och tid. Kostnaden räknas från tokens och en pristabell (`PRICES` i `hooks/register.tsx`), så den är en uppskattning och ingen faktura.
+**Context and cost** (idea from savvy-progress): each agent card has a small bar for how full its context is (purple, yellow from 50 %, red from 80 %) and an estimated cost. The top of the pane sums up the session's agents: ≈cost, tokens and time. The cost is computed from tokens and a price table (`PRICES` in `hooks/register.tsx`), so it is an estimate, not a bill.
 
-**SVG-look på skärmar som ritar `Svg`** (appen, VS Code, mobilen): kontextstapeln på agentkorten är en rundad stapel med en gradient lila → gul → orange → röd som växer från det gamla värdet när det just ändrats, och spinnern i bandet ovanför prompten är en liten SMIL-ring i jobbets färg. Terminalen ritar samma Box-staplar och braille-spinner som förut. Tidslinjen och Clawd ligger kvar i sin `Client`, som tickar live; en `Client` kan inte rita `Svg`.
+**Vector graphics on surfaces that draw `Svg`** (the desktop app, VS Code, mobile). Everything that moves is drawn as SVG and animates by itself with SMIL, without redrawing the pane:
 
-**Maskoter och modell:** varje aktivt kort har en Clawd (Claude Codes egen figur) med en hatt efter jobbet: hjälm för general-purpose och shell, safarihatt för Explore, cylinder för Plan och analys, detektivhatt för granskare, riddarhjälm för säkerhet, studentmössa för dokumentation och skrivande, keps för setup, config och CI, propellerkeps för test och debug, trollkarlshatt för guider, kockmössa för servrar, hörlurar för bevakare, tofsmössa för onboarding och init och krona för teammates och forks. Han går när jobbet kör, blinkar ibland, får kryssögon vid fel och står still när det är klart. Agentkorten visar också modell och effort ("Sonnet 5.5 · high"), läst från spawnen och agentens egna modellanrop.
+- **Clawd** is pixel art (12×11 pixels): he walks with his legs in step and bobs while the job runs, breathes slowly while it waits, and blinks now and then. The propeller cap spins. On a failure he gets x-eyes and turns red; stopped, he turns grey.
+- **The timeline** is a single drawing: one bar per job on a shared clock. The clock runs a little past "now", so a live bar grows in real time, with a light sweeping along it and a glowing leading edge, and a dashed "now" line moves along with it. Finished bars stand still in their status colour.
+- **Servers** that respond get a heartbeat line; a server that does not gets a blinking red dashed line.
+- **Done** jobs get a status mark: a green check that draws itself when the job has just ended, a red cross, or a grey square.
+- **The band** above the prompt has an orbit with one dot per running job, in the job's colour.
+- **The context bar** is a rounded purple → yellow → orange → red gradient that grows from the old value right after it changed.
+- **Empty pane**: Clawd waits in a bobble hat, with a line on what shows up here.
 
-**Responsiv:** Clawd är liten (6×4 pixlar ritade med halvblock, sex tecken brett och två rader högt) och syns ner till 30 kolumner, under det blir det en spinner. Under 52 kolumner försvinner tidslinjen, korten blir kompakta och kommandot syns alltid. Från 100 kolumner står korten två och två. Maskoter och tidslinje ritas med färgade boxar, inte tecken, så de ser rätt ut även i appens proportionella font.
+Each drawing depends only on its arguments (the timeline rounds its clock to a few seconds), so a redraw with the same values keeps the drawing and its running animation. The terminal keeps its text version: Clawd in half blocks and the timeline in a ticking `Client`, a braille spinner and Box bars.
 
-**Säkra knappar:** Stoppa och Rensa vill ha två tryck ("Säker?"). Klara visar 5 jobb, "Visa fler" visar resten.
+**Mascots and model:** every active card has a Clawd (Claude Code's own character) wearing a hat that fits the job: hard hat for general-purpose and shells, safari hat for Explore, top hat for Plan and analysis, deerstalker for reviewers, knight's helmet for security, mortarboard for docs and writing, cap for setup, config and CI, propeller cap for tests and debugging, wizard hat for guides, chef's hat for servers, headphones for monitors, bobble hat for onboarding and init, and a crown for teammates and forks. Agent cards also show model and effort ("Sonnet 5.5 · high"), read from the spawn and the agent's own model requests.
 
-**Bandet ovanför prompten** visar en kort rad (spinner, antal per typ, portar, **Visa**-knapp) så länge något kör. Raden läggs under det andra mods ritar i bandet, så inget döljs. Under en enkät syns inget.
+**Responsive:** Clawd shows down to 30 columns; below that he becomes a spinner. On the terminal he is 6×4 pixels in half blocks (six cells wide, two rows tall), drawn with coloured boxes rather than characters so he also looks right in a proportional font. Below 52 columns the timeline goes away, cards get compact and the command always shows. From 100 columns cards sit two abreast.
 
-**Panelen öppnas direkt** när en chatt startar, en gång per chatt. Stänger du den förblir den stängd tills nästa chatt eller `/taskdeck`.
+**Safe buttons:** Stop and Clear want two presses ("Sure? Stop", "Sure? Clear 3"). Done shows 5 jobs; "Show N more" shows the rest (up to 30). A failed job stays in red text among the finished ones, and "waiting"/"idle" show in yellow on the cards.
 
-## Vad den följer och hur
+**The band above the prompt** shows a short row (spinner, count per kind, ports, a **Show** button) while anything runs. The row goes under whatever other mods draw in the band, so nothing is hidden. During a survey it shows nothing.
 
-- **Agenter**: `$.agent.list()` pollas varje sekund. Agenter som försvinner ur en lista som inte är tom markeras som klara, men en tom lista räknas inte som bevis för det.
-- **Bakgrunds-Bash**: anrop som ger tillbaka ett `backgroundTaskId` blir ett shell-kort. Output-filen läses var tredje sekund för sista raden.
-- **Monitor**: anrop som ger ett `taskId` blir ett bevakarkort.
-- **TaskStop**: ett lyckat stopp markerar jobbet som stoppat.
-- **Task notifications**: `<task-notification>` i användarmeddelanden avslutar kortet med rätt status.
-- **Stop-hooken**: vid varje stopp skickar motorn med listan över bakgrundsjobb som fortfarande kör. Shell och bevakare som inte finns med räknas som klara.
+**The pane opens at once** when a chat starts, once per chat. If you close it, it stays closed until the next chat or `/taskdeck`.
 
-Max 60 jobb sparas. De äldsta avslutade försvinner först, aktiva rörs aldrig.
+## What it tracks, and how
 
-## Hur portar hittas
+- **Agents**: `$.agent.list()` is polled every second. Agents that drop out of a non-empty list are marked done; an empty list is not taken as proof of that.
+- **Background Bash**: calls that return a `backgroundTaskId` become a shell card. The output file is read every third second for its last line.
+- **Monitor**: calls that return a `taskId` become a monitor card.
+- **TaskStop**: a successful stop marks the job as stopped.
+- **Task notifications**: a `<task-notification>` in a user message ends the card with the right status.
+- **The Stop hook**: at every stop the engine sends the list of background jobs still running. Shells and monitors not on it count as done.
 
-1. **Från kommandot**: `--port N`, `PORT=N`, `http.server N`, en `localhost:N`-URL i server-liknande kommandon (dev/serve/start/preview …), annars standardportar (vite 5173, next dev 3000, astro dev 4321, http.server 8000). Klientkommandon som curl, git, ssh och psql ignoreras.
-2. **Från outputen**: rader som "Local: http://localhost:5173" eller "listening on …" i början av output-filen.
+At most 60 jobs are kept. The oldest finished ones go first; active ones are never touched.
 
-Shell med port visas som **Server**.
+## How ports are found
+
+1. **From the command**: `--port N`, `PORT=N`, `http.server N`, a `localhost:N` URL in server-like commands (dev/serve/start/preview …), otherwise default ports (vite 5173, next dev 3000, astro dev 4321, http.server 8000). Client commands such as curl, git, ssh and psql are ignored.
+2. **From the output**: lines like "Local: http://localhost:5173" or "listening on …" near the start of the output file.
+
+A shell with a port shows as a **Server**.
 
 ## Installation
 
@@ -57,14 +67,17 @@ claude plugin marketplace add jonathansvedelius-maker/claude-mods
 claude plugin install taskdeck@claude-mods
 ```
 
-Starta om Claude Code eller öppna en ny session. Se [huvud-README](../README.md) för skrivbordsappen.
+Restart Claude Code or open a new session. See the [main README](../README.md) for the desktop app.
 
-## Säkerhet
+Shell output is read from Claude Code's task folder under `/tmp`, so live output lines show on Mac and Linux. On Windows the rest of the deck works, without the last output line.
 
-Shell-utskrift läses bara från Claude Codes egen uppgiftsmapp (`/tmp/claude-*/…/tasks/*.output`), efter att länkar lösts upp. En sökväg någon annanstans i ett verktygsresultat läses aldrig. Utskriftsrader rensas från terminalstyrning (CSI och OSC, även 8-bitars C1, och kontrolltecken) innan de ritas.
+## Security
 
-## Kända begränsningar
+Shell output is read only from Claude Code's own task folder (`/tmp/claude-*/…/tasks/*.output`), after links are resolved. A path anywhere else in a tool result is never read. Output lines are stripped of terminal control (CSI and OSC, including 8-bit C1, and control characters) before they are drawn.
 
-- Portarna hittas heuristiskt och kan bli fel, eller saknas helt.
-- Tidslinjen och spinnrarna ritas med text (`━`, `·`, braille-tecken), inte riktig grafik.
-- Panelen öppnas vid start även om en annan mods panel redan är öppen. En mod kan inte se andra mods paneler.
+## Known limitations
+
+- Ports are found heuristically and can be wrong, or missing.
+- On the terminal the timeline and spinners are drawn with text (`━`, `·`, braille characters), not real graphics.
+- The timeline's width in pixels is estimated from the pane's columns, so it can come out a little narrower than the pane. A live bar can lag up to a few seconds, because the clock is rounded so the drawing is not reloaded on every redraw.
+- The pane opens at start even if another mod's pane is already open. A mod cannot see other mods' panes.

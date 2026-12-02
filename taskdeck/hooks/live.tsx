@@ -104,7 +104,7 @@ export default function Live(props: Props, surface: ClientSurface<number>) {
   }
   if (props.part === 'countdown') {
     const left = props.at - now
-    return left > 0 ? <Text color="#f472b6">om {elapsed(left)}</Text> : <Text color="#f472b6" bold>nu</Text>
+    return left > 0 ? <Text color="#f472b6">in {elapsed(left)}</Text> : <Text color="#f472b6" bold>now</Text>
   }
 
   if (props.part === 'mascot') {
@@ -161,7 +161,7 @@ export default function Live(props: Props, surface: ClientSurface<number>) {
         <Box width={labelW} flexShrink={0} />
         <Box flexDirection="row" flexGrow={1} justifyContent="space-between">
           <Text dimColor>{hhmm(first)}</Text>
-          <Text dimColor>nu</Text>
+          <Text dimColor>now</Text>
         </Box>
       </Box>
     </Box>

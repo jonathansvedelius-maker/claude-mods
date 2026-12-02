@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { clawdFrame } from '../hooks/live'
-import { meterSvg, spinnerSvg } from '../hooks/svg'
+import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, timelineSvg, timelineWidth, xml } from '../hooks/svg'
 import { activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
 
 // loosely typed: the mount target's props (scroll, view) are the engine's to fill
@@ -9,7 +9,7 @@ import { activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskO
 const PANE: any = {
   component: 'Pane',
   requestId: 'taskdeck',
-  props: { title: 'Bakgrundsjobb', isFocused: false, bodyColumns: 80, placement: 'dock' },
+  props: { title: 'Background jobs', isFocused: false, bodyColumns: 80, placement: 'dock' },
 }
 
 test('helpers read ports, output paths and notifications', async () => {
@@ -60,13 +60,13 @@ test('a background shell shows as a live server card, then as stopped', async ($
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
-    expect(await ui.find({ type: 'Text', text: /KLARA · 1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /DONE · 1/ })).toBeDefined()
     await ui.unmount()
   }
 
   const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
   await ui.press({ key: 'clear' })
-  expect((await ui.find({ type: 'Button', key: 'clear' }))?.text).toMatch(/Säker\? Rensa 1/)
+  expect((await ui.find({ type: 'Button', key: 'clear' }))?.text).toMatch(/Sure\? Clear 1/)
   expect(await ui.find({ type: 'Text', text: /Dev server/ })).toBeDefined()
   await ui.press({ key: 'clear' })
   expect(await ui.find({ type: 'Text', text: /Dev server/ })).toBe(undefined)
@@ -77,6 +77,11 @@ const BAND: any = {
   component: 'AbovePrompt',
   props: { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { top: 0 }, view: {} },
 }
+
+// Svg nodes carry no key in the mounted tree: find one by what it says
+type Found = { props?: unknown }
+const svgBy = async (ui: { findAll: (q: { type: string }) => Promise<Found[]> }, alt: RegExp) =>
+  (await ui.findAll({ type: 'Svg' })).find(n => alt.test(String((n.props as { alt?: string } | undefined)?.alt ?? '')))
 
 const bgShell = {
   result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b7' },
@@ -127,9 +132,9 @@ test('pressing Stoppa moves the card to the finished list', async ($, on) => {
     expect(await ui.find({ type: 'Button', key: 'stop-b7' })).toBeDefined()
     await ui.press({ key: 'stop-b7' })
     // the first press only arms it
-    expect((await ui.find({ type: 'Button', key: 'stop-b7' }))?.text).toMatch(/Säker/)
+    expect((await ui.find({ type: 'Button', key: 'stop-b7' }))?.text).toMatch(/Sure/)
     await ui.press({ key: 'stop-b7' })
-    expect(await ui.find({ type: 'Text', text: /KLARA · 1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /DONE · 1/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'stop-b7' })).toBe(undefined)
     await ui.unmount()
     if (surface === 'terminal') {
@@ -143,9 +148,9 @@ test('pressing Stoppa moves the card to the finished list', async ($, on) => {
 })
 
 test('agent activity lines and answers read well', async () => {
-  expect(activityOf('Read', { file_path: '/a/b/register.tsx' })).toBe('Läser register.tsx')
-  expect(activityOf('Grep', { pattern: 'TaskStop' })).toBe('Söker "TaskStop"')
-  expect(activityOf('Bash', { command: 'cd /x && npm test' })).toBe('Kör npm test')
+  expect(activityOf('Read', { file_path: '/a/b/register.tsx' })).toBe('Reading register.tsx')
+  expect(activityOf('Grep', { pattern: 'TaskStop' })).toBe('Searching "TaskStop"')
+  expect(activityOf('Bash', { command: 'cd /x && npm test' })).toBe('Running npm test')
   expect(activityOf('mcp__playwright__browser_click', {})).toBe('MCP playwright · browser_click')
   expect(firstLine('\n## Sammanfattning\n**Alla fem** mods finns.')).toBe('Sammanfattning')
 })
@@ -156,11 +161,11 @@ test('a scheduled wakeup shows with a live countdown', async ($, on) => {
     result: { scheduledFor: 1_700_000_300_000, clampedDelaySeconds: 300, wasClamped: false },
     text: 'scheduled',
   }))
-  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 300, reason: 'Kolla CI-körningen', prompt: '/loop kolla ci' })
+  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 300, reason: 'Check the CI run', prompt: '/loop check ci' })
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
-    expect(await ui.find({ type: 'Text', text: /SCHEMALAGT · 1/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /Kolla CI-körningen/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /SCHEDULED · 1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Check the CI run/ })).toBeDefined()
     expect(await ui.find({ type: 'Client', key: 'count-wakeup' })).toBeDefined()
     await ui.unmount()
   }
@@ -189,19 +194,25 @@ test('the pane fits its width: mascots from medium up, two cards abreast when wi
   await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
   const at = (bodyColumns: number) => ({ ...PANE, props: { ...PANE.props, bodyColumns } })
   for (const surface of ['terminal', 'desktop'] as const) {
+    // the terminal ticks its parts in a Client; the desktop draws them as Svg
+    const isTerm = surface === 'terminal'
+    const mascotIn = async (ui: Parameters<typeof svgBy>[0] & { find: (q: object) => Promise<unknown> }) =>
+      isTerm ? ui.find({ type: 'Client', key: 'mascot-b7' }) : svgBy(ui, /^Clawd/)
+    const spinIn = async (ui: Parameters<typeof svgBy>[0] & { find: (q: object) => Promise<unknown> }) =>
+      isTerm ? ui.find({ type: 'Client', key: 'spin-b7' }) : svgBy(ui, /^running$/)
     // the smallest dock drops the mascot for a spinner; a narrow one keeps the small mascot
     const tiny = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(26) })
-    expect(await tiny.find({ type: 'Client', key: 'mascot-b7' })).toBe(undefined)
-    expect(await tiny.find({ type: 'Client', key: 'spin-b7' })).toBeDefined()
+    expect(await mascotIn(tiny)).toBe(undefined)
+    expect(await spinIn(tiny)).toBeDefined()
     await tiny.unmount()
     const narrow = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(34) })
-    expect(await narrow.find({ type: 'Client', key: 'mascot-b7' })).toBeDefined()
+    expect(await mascotIn(narrow)).toBeDefined()
     await narrow.unmount()
     const wide = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(120) })
-    expect(await wide.find({ type: 'Client', key: 'mascot-b7' })).toBeDefined()
+    expect(await mascotIn(wide)).toBeDefined()
     expect(await wide.find({ type: 'Box', key: 'cell-b7' })).toBeDefined()
-    // half blocks: two rows of six cells
-    expect((await wide.findAll({ type: 'Text', in: 'mascot-b7' })).length).toBe(12)
+    // half blocks on the terminal: two rows of six cells
+    if (isTerm) expect((await wide.findAll({ type: 'Text', in: 'mascot-b7' })).length).toBe(12)
     await wide.unmount()
   }
 })
@@ -209,13 +220,13 @@ test('the pane fits its width: mascots from medium up, two cards abreast when wi
 test('a spawned agent gets its card at once, with its type, model and hat', async ($, on) => {
   mock.clock(on, { now: 1_700_000_000_000 })
   on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'ag1' }))
-  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Kartlägg hookar' } as never)
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Map the hooks' } as never)
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
-    expect(await ui.find({ type: 'Text', text: /Kartlägg hookar/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Map the hooks/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'Explore' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Haiku 5\.5/ })).toBeDefined()
-    expect(await ui.find({ type: 'Client', key: 'mascot-ag1' })).toBeDefined()
+    expect(surface === 'terminal' ? await ui.find({ type: 'Client', key: 'mascot-ag1' }) : await svgBy(ui, /^Clawd/)).toBeDefined()
     await ui.unmount()
   }
 })
@@ -224,14 +235,14 @@ test('stopping that is refused says why and keeps the card live', async ($, on) 
   mock.clock(on, { now: 1_700_000_000_000 })
   const toasts: string[] = []
   on('tool.call', { tool: 'Bash' }, () => bgShell)
-  on('tool.call', { tool: 'TaskStop' }, () => ({ deny: 'inte nu' }))
+  on('tool.call', { tool: 'TaskStop' }, () => ({ deny: 'not now' }))
   on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined } as never })
   await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
   const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
   await ui.press({ key: 'stop-b7' })
   await ui.press({ key: 'stop-b7' })
-  expect(toasts.some(t => /nekades/.test(t))).toBe(true)
-  expect(await ui.find({ type: 'Text', text: /AKTIVA · 1/ })).toBeDefined()
+  expect(toasts.some(t => /refused/.test(t))).toBe(true)
+  expect(await ui.find({ type: 'Text', text: /ACTIVE · 1/ })).toBeDefined()
 })
 
 test('cron jobs come and go, a stopped loop clears its wakeup, a monitor gets a card', async ($, on) => {
@@ -243,17 +254,17 @@ test('cron jobs come and go, a stopped loop clears its wakeup, a monitor gets a 
     text: 'ok',
   }))
   on('tool.call', { tool: 'Monitor' }, () => ({ result: { taskId: 'm1', timeoutMs: 300000 }, text: 'ok' }))
-  await $.tool.call({ tool: 'CronCreate', cron: '*/5 * * * *', prompt: 'Kolla bygget' })
-  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 120, reason: 'Vänta på CI', prompt: '/loop ci' })
-  await $.tool.call({ tool: 'Monitor', description: 'Bevaka loggen', timeout_ms: 300000, command: 'tail -f x.log' })
+  await $.tool.call({ tool: 'CronCreate', cron: '*/5 * * * *', prompt: 'Check the build' })
+  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 120, reason: 'Wait for CI', prompt: '/loop ci' })
+  await $.tool.call({ tool: 'Monitor', description: 'Watch the log', timeout_ms: 300000, command: 'tail -f x.log' })
   const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
-  expect(await ui.find({ type: 'Text', text: /SCHEMALAGT · 2/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /SCHEDULED · 2/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /every 5 minutes/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Bevaka loggen/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: 'Bevakare' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Watch the log/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Monitor' })).toBeDefined()
   await $.tool.call({ tool: 'CronDelete', id: 'c1' })
   await $.tool.call({ tool: 'ScheduleWakeup', stop: true })
-  expect(await ui.find({ type: 'Text', text: /SCHEMALAGT/ })).toBe(undefined)
+  expect(await ui.find({ type: 'Text', text: /SCHEDULED/ })).toBe(undefined)
 })
 
 test('the band keeps a quiet open button when nothing runs, and hides behind a survey', async ($, on) => {
@@ -264,7 +275,7 @@ test('the band keeps a quiet open button when nothing runs, and hides behind a s
     return <Box />
   })
   const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND })
-  expect((await ui.find({ type: 'Button', key: 'open' }))?.text).toMatch(/Bakgrundsjobb/)
+  expect((await ui.find({ type: 'Button', key: 'open' }))?.text).toMatch(/Background jobs/)
   await ui.unmount()
   await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
   const survey = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND, props: { ...(BAND as { props: object }).props, hasSurvey: true } } as never)
@@ -302,12 +313,18 @@ test('a wide pane draws the timeline after the cards; a narrow one leaves it out
   on('tool.call', { tool: 'Bash' }, () => bgShell)
   await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
   const at = (bodyColumns: number) => ({ ...PANE, props: { ...PANE.props, bodyColumns } })
+  const term = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...at(80) })
+  expect(await term.find({ type: 'Client', key: 'timeline' })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: 'Vite', in: 'timeline' })).toBeDefined()
+  await term.unmount()
+  // the desktop draws it as one Svg, its lanes named in the markup and the alt
   const wide = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...at(80) })
-  expect(await wide.find({ type: 'Client', key: 'timeline' })).toBeDefined()
-  expect(await wide.find({ type: 'Text', text: 'Vite', in: 'timeline' })).toBeDefined()
+  const line = await svgBy(wide, /^Timeline/)
+  expect(String((line?.props as { source?: string }).source)).toContain('>Vite</text>')
+  expect(String((line?.props as { alt?: string }).alt)).toContain('Vite')
   await wide.unmount()
   const narrow = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...at(40) })
-  expect(await narrow.find({ type: 'Client', key: 'timeline' })).toBe(undefined)
+  expect(await svgBy(narrow, /^Timeline/)).toBe(undefined)
   expect(await narrow.find({ type: 'Text', text: /\$ npx vite/ })).toBeDefined()
 })
 
@@ -331,7 +348,7 @@ test('only Claude Code task output paths pass, and every terminal control is str
 test('a card clips what does not fit instead of spilling past its border', async ($, on) => {
   mock.clock(on, { now: 1_700_000_000_000 })
   on('tool.call', { tool: 'Bash' }, () => bgShell)
-  await $.tool.call({ tool: 'Bash', command: 'until ! pgrep -f "sleep 290" >/dev/null; do sleep 5; done; echo klar och färdig nu', description: 'Vänta på en väldigt lång bakgrundskörning som har ett långt namn', run_in_background: true })
+  await $.tool.call({ tool: 'Bash', command: 'until ! pgrep -f "sleep 290" >/dev/null; do sleep 5; done; echo all done now', description: 'Wait for a very long background run that has a long name', run_in_background: true })
   const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE, props: { ...PANE.props, bodyColumns: 40 } })
   expect((await ui.find({ type: 'Box', key: 'card-b7' }))?.props).toMatchObject({ overflow: 'hidden' })
   expect(await ui.find({ type: 'Text', text: /^\$ until/ })).toMatchObject({ props: { wrap: 'truncate-end' } })
@@ -392,12 +409,14 @@ test('desktop draws an Svg spinner in the band and an Svg meter on an agent card
       usage: { model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
     } as never
   })
-  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Kartlägg hookar' } as never)
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Map the hooks' } as never)
   const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-haiku-5-5', messageCount: 1, agentId: 'ag1' } as never)
   for await (const _ of stream as AsyncIterable<unknown>) void _
 
   const desk = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
-  expect((await desk.findAll({ type: 'Svg' })).length).toBe(1)
+  const alts = (await desk.findAll({ type: 'Svg' })).map(n => String((n.props as { alt?: string }).alt))
+  expect(alts).toContain('Context 30% used')
+  expect(alts.some(a => /^Clawd/.test(a))).toBe(true)
   await desk.unmount()
   const deskBand = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND })
   expect((await deskBand.findAll({ type: 'Svg' })).length).toBe(1)
@@ -427,4 +446,88 @@ test('svg markup: meter gradient and clip, grow only on change, spinner ring', a
   expect(ring.includes('#38bdf8')).toBe(true)
   // a colour that is not a hex never reaches the markup
   expect(spinnerSvg('red" onload="x').includes('onload')).toBe(false)
+})
+
+test('svg Clawd: walks and blinks while running, breathes while waiting, still when done, x-eyes on failure', async () => {
+  const run = clawdSvg('explorer', 'run')
+  expect(run.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
+  // two leg steps taking turns, a bob and a blink
+  expect((run.match(/calcMode="discrete"/g) ?? []).length).toBeGreaterThanOrEqual(4)
+  expect(run).toContain('dur="0.42s"')
+  expect(run).toContain('#d6b56d')
+  const wait = clawdSvg('explorer', 'wait')
+  expect(wait).toContain('dur="2.6s"')
+  expect(wait).not.toContain('dur="0.42s"')
+  const done = clawdSvg('explorer', 'done')
+  expect(done).not.toContain('<animate')
+  expect(done).toContain('#22c55e')
+  expect(clawdSvg('hardhat', 'fail')).toContain('#ef4444')
+  expect(clawdSvg('hardhat', 'fail')).toContain('<path')
+  expect(clawdSvg('hardhat', 'stop')).toContain('#71717a')
+  // the propeller spins only while he is awake
+  expect(clawdSvg('propeller', 'run')).toContain('type="scale"')
+  expect(clawdSvg('propeller', 'done')).not.toContain('type="scale"')
+  for (const hat of ['hardhat', 'explorer', 'tophat', 'wizard', 'detective', 'propeller', 'beanie', 'crown', 'chef', 'headphones', 'knight', 'scholar', 'cap'] as const) {
+    expect(clawdSvg(hat, 'run')).toContain(HAT_SPRITES[hat].color)
+    for (const row of HAT_SPRITES[hat].rows) expect(row).toHaveLength(12)
+  }
+  // the same arguments give the same drawing, so a redraw keeps the frame
+  expect(clawdSvg('chef', 'run')).toBe(clawdSvg('chef', 'run'))
+})
+
+test('svg timeline: a live bar grows past now in real time, a finished one stands, labels are escaped', async () => {
+  const now = 1_700_000_600_000
+  const lanes = [
+    { label: 'Vite <dev> & "co"', color: '#38bdf8', start: now - 300_000, end: null },
+    { label: 'Granska', color: '#4ade80', start: now - 500_000, end: now - 200_000 },
+    { label: 'x', color: 'red" onload="y', start: now - 100_000, end: now - 50_000 },
+  ]
+  const s = timelineSvg(lanes, now, timelineWidth(80))
+  expect(s).toContain('Vite &lt;dev&gt; &amp; &quot;co&quot;')
+  expect(s).not.toContain('onload')
+  // the live bar and its glow grow linearly; the "now" line moves with them
+  expect((s.match(/attributeName="width"/g) ?? []).length).toBe(2)
+  expect(s).toContain('>now<animate attributeName="x"')
+  expect(s).toContain('opacity="0.8"')
+  expect(timelineSvg(lanes, now, 560)).toBe(timelineSvg(lanes, now, 560))
+  expect(timelineWidth(10)).toBe(220)
+  expect(timelineWidth(400)).toBe(900)
+  expect(xml(`a<b>&"'`)).toBe('a&lt;b&gt;&amp;&quot;&apos;')
+})
+
+test('svg marks: a beating pulse or a flat line, a check that draws once, an orbit of job colours', async () => {
+  expect(pulseSvg(true)).toContain('stroke-dashoffset')
+  expect(pulseSvg(true)).toContain('#22c55e')
+  expect(pulseSvg(false)).toContain('#ef4444')
+  expect(pulseSvg(false)).not.toContain('stroke-dashoffset')
+  expect(statusSvg('completed', true)).toContain('attributeName="stroke-dashoffset"')
+  expect(statusSvg('completed', false)).not.toContain('<animate')
+  expect(statusSvg('failed', false)).toContain('#ef4444')
+  expect(statusSvg('killed', false)).toContain('#71717a')
+  const orbit = orbitSvg(['#a78bfa', '#38bdf8', 'red" onload="z'])
+  expect(orbit).toContain('#a78bfa')
+  expect(orbit).toContain('#38bdf8')
+  expect(orbit).not.toContain('onload')
+  expect((orbit.match(/<circle /g) ?? []).length).toBe(5)
+})
+
+test('desktop pane: a server beats, a finished row gets its mark, an empty pane shows Clawd waiting', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('tool.call', { tool: 'TaskStop' }, () => ({ result: { message: 'stopped', task_id: 'b7', task_type: 'local_bash' }, text: 'stopped' }))
+  const idle = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect(await svgBy(idle, /Clawd waiting/)).toBeDefined()
+  expect(await idle.find({ type: 'Text', text: /Nothing is running in the background/ })).toBeDefined()
+  await idle.unmount()
+  const termIdle = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...PANE })
+  expect(await termIdle.find({ type: 'Text', text: /Nothing is running in the background/ })).toBeDefined()
+  await termIdle.unmount()
+
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  await $.tool.call({ tool: 'TaskStop', task_id: 'b7' })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect(await svgBy(ui, /^stopped$/)).toBeDefined()
+  await ui.unmount()
+  const term = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...PANE })
+  expect(await term.find({ type: 'Text', text: '■' })).toBeDefined()
 })
