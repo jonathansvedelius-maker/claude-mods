@@ -306,6 +306,30 @@ test('a pane opened unasked that waits undrawn opens on the first press, not clo
   expect(did).toEqual(['open', 'close'])
 })
 
+test('a server whose health check answered still draws its pane, on every surface', async ($, on) => {
+  // the health line once named its value `h`, shadowing JSX's own factory:
+  // the pane threw as soon as a server had a health result
+  const clock = mock.clock(on, { now: 1_700_000_000_000 })
+  on('command.register', () => ({ value: { command: 'taskdeck' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('agent.list', () => ({ value: [] }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '200 0.012', stderr: '' } }))
+  on('tool.call', { tool: 'Bash' }, () => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'srv' },
+    text: 'Command running in background with ID: srv.',
+  }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'python -m http.server 8765', description: 'Demo server', run_in_background: true })
+  await clock.advance(5000)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Text', text: /Demo server/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /responds 200/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
 test('the cap drops the oldest finished first and never a live one', async () => {
   const t = (i: number, live: boolean) => ({ id: `t${i}`, kind: 'shell', title: 't', status: live ? 'running' : 'completed', startedAt: i, endedAt: live ? undefined : i + 1 }) as const
   const mixed = capped([t(0, false), t(1, false), ...Array.from({ length: 60 }, (_, i) => t(i + 2, true))])

@@ -840,11 +840,12 @@ export const register: Register = on => {
     }
 
     const health = (t: Task) => {
-      const h = more[t.id]?.health
-      if (t.port === undefined || !h) return undefined
-      const isUp = h.code !== null && h.code < 500
-      const words = h.code !== null
-        ? <Text color={isUp ? 'success' : 'warning'}>{Svg ? '' : '● '}responds {h.code} · {h.ms} ms</Text>
+      // not `h`: that name is JSX's own factory, and a local one shadows it
+      const beat = more[t.id]?.health
+      if (t.port === undefined || !beat) return undefined
+      const isUp = beat.code !== null && beat.code < 500
+      const words = beat.code !== null
+        ? <Text color={isUp ? 'success' : 'warning'}>{Svg ? '' : '● '}responds {beat.code} · {beat.ms} ms</Text>
         : <Text color="error">{Svg ? '' : '○ '}no response on :{t.port}</Text>
       if (!Svg) return words
       return (
