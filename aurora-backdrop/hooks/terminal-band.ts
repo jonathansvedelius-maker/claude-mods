@@ -10,7 +10,7 @@ import { seeded } from './scene-kit'
 // How a scene moves in one row of characters.
 //   wave    a ribbon of block heights rolling sideways
 //   twinkle fixed points brightening and fading
-//   drift   particles sliding sideways (snow, rain, embers)
+//   drift   particles sliding sideways (snow)
 type Motion = 'wave' | 'twinkle' | 'drift'
 
 type Look = {
@@ -30,16 +30,10 @@ export const LOOKS: Record<string, Look> = {
   dusk: { motion: 'wave', colors: ['#f0a04a', '#ff7a5c', '#e2557f', '#8a5cd0'], glyphs: WAVE },
   tide: { motion: 'wave', colors: ['#1d7f8c', '#22a8b8', '#5fd0d0', '#2f6fd6'], glyphs: WAVE },
   stars: { motion: 'twinkle', colors: ['#7f8fd8', '#a9b8ff', '#f0dca0'], glyphs: '·∙•✦' },
-  hero: { motion: 'twinkle', colors: ['#2f63d6', '#5f8fff', '#d0283a', '#f0c040'], glyphs: '·∙•✦' },
   blizzard: { motion: 'drift', colors: ['#7d8a95', '#a9b8c4', '#d8e2ea'], glyphs: '·∙•*', speed: -1 },
   ink: { motion: 'wave', colors: ['#5a5a5a', '#8a8a8a', '#b0aca4', '#b8322a'], glyphs: WAVE },
   nebula: { motion: 'wave', colors: ['#2fd6ff', '#ff5ad6', '#ffe46b', '#7a5aff'], glyphs: WAVE },
-  inferno: { motion: 'drift', colors: ['#b8400e', '#ff6a1a', '#ffb347'], glyphs: '·∙•°', speed: 1 },
   pixel: { motion: 'twinkle', colors: ['#2b9e96', '#e94f37', '#d9822a', '#9b59d0'], glyphs: '▪■' },
-  storm: { motion: 'drift', colors: ['#4f7fa8', '#7fa0c0', '#c0d0e0'], glyphs: '╱/', speed: -2 },
-  emerald: { motion: 'wave', colors: ['#1f8f6a', '#3fbf8a', '#a8d84a', '#1f6f8a'], glyphs: WAVE },
-  sanctum: { motion: 'wave', colors: ['#a8821f', '#d9a43a', '#cc7a1a', '#7a4a9a'], glyphs: WAVE },
-  silk: { motion: 'wave', colors: ['#6f6ae0', '#a05ab8', '#d8a0d0', '#d9b24a'], glyphs: WAVE },
 }
 
 // One stretch of the row in one colour.
@@ -123,7 +117,7 @@ function twinkle(look: Look, columns: number, tick: number): Run[] {
 }
 
 function drift(look: Look, columns: number, tick: number): Run[] {
-  // Seeded by the glyphs, so snow, embers and rain do not fall in the same places.
+  // Seeded by the glyphs, so two drifting scenes would not fall in the same places.
   const rand = seeded(53 + look.glyphs.charCodeAt(0))
   const cells: { ch: string; color: string }[] = Array.from({ length: columns }, () => ({ ch: ' ', color: '' }))
   const count = Math.round(columns * 0.28)

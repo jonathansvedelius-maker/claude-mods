@@ -2,6 +2,7 @@ import type { CommandRunInput, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { backdropName, lookFor, parseChoice } from '../hooks/register'
+import { SCENES } from '../hooks/scenes'
 
 // Stands in for the engine beneath the mod. `claude plugin test` on this build
 // refuses every `$.theme.set` with a host check of its own (a bare one-line mod
@@ -31,12 +32,12 @@ test('parseChoice reads a name, off, an empty line and a typo', () => {
 })
 
 test("lookFor gives each scene its own backdrop and palette, and off the app's look", () => {
-  for (const name of ['aurora', 'dusk', 'tide', 'stars', 'hero', 'blizzard', 'ink', 'nebula', 'inferno', 'pixel', 'storm', 'emerald', 'sanctum', 'silk']) {
+  for (const name of ['aurora', 'dusk', 'tide', 'stars', 'blizzard', 'ink', 'nebula', 'pixel']) {
     const look = lookFor(name)
 
     expect(look).not.toBe('off')
     if (look !== 'off') {
-      expect(look.backdrop).toEqual({ id: name, glass: name === 'aurora' ? false : { blur: 24, opacity: 0.95 } })
+      expect(look.backdrop).toEqual({ id: name, glass: false })
       expect(look.colors?.inputs.light).toBeDefined()
       expect(look.colors?.inputs.dark).toBeDefined()
     }
@@ -79,18 +80,41 @@ test('/backdrop switches, saves, refuses a typo and turns off', async ($, on) =>
   expect((await $.command.run(typed(''))).text).toContain('● off')
 })
 
+// The prompt panel's color (surface-1) in light and dark. Every scene paints
+// its ground in it, so with no glass the panel has no visible edge.
+const GROUND: Record<string, [string, string]> = {
+  aurora: ['#eef1f6', '#131a2b'],
+  dusk: ['#f5ece6', '#1e1624'],
+  tide: ['#ecf4f4', '#0f1f24'],
+  stars: ['#eceef6', '#0e1020'],
+  blizzard: ['#ebeff2', '#131a1f'],
+  ink: ['#efece5', '#161616'],
+  nebula: ['#efeef8', '#121022'],
+  pixel: ['#f2f0e9', '#0d0d0d'],
+}
+
+test('every scene paints its ground in the prompt panel color, light and dark', () => {
+  expect(SCENES.map(one => one.name).sort()).toEqual(Object.keys(GROUND).sort())
+  for (const one of SCENES) {
+    const [light, dark] = GROUND[one.name] ?? ['', '']
+
+    expect(one.svg).toContain(light)
+    expect(one.svg).toContain(dark)
+  }
+})
+
 // A Backdrop's props under `id`, as the desktop app's build names it; this
 // build's types know only `scene`, so the cast keeps both checked.
 const asId = (name: string) => ({ id: name }) as unknown as { scene: string }
 
 test('the backdrop draws each scene on desktop and mobile', async $ => {
-  for (const scene of ['aurora', 'dusk', 'tide', 'stars', 'hero', 'blizzard', 'ink', 'nebula', 'inferno', 'pixel', 'storm', 'emerald', 'sanctum', 'silk']) {
+  for (const scene of ['aurora', 'dusk', 'tide', 'stars', 'blizzard', 'ink', 'nebula', 'pixel']) {
     for (const surface of ['desktop', 'mobile'] as const) {
       const ui = await $.ui.mount({
         plugin: 'aurora-backdrop',
         surface,
         component: 'Backdrop',
-        props: { ...asId(scene), plugin: 'aurora-backdrop', glass: { blur: 24, opacity: 0.95 } },
+        props: { ...asId(scene), plugin: 'aurora-backdrop', glass: false },
       })
       const svg = await ui.find({ type: 'Svg' })
       expect(svg).toBeDefined()

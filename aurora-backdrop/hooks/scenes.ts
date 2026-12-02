@@ -1,5 +1,5 @@
 import { EPIC_SCENES } from './epic-scenes'
-import { CALM, OPEN, scene, seeded } from './scene-kit'
+import { CALM, OPEN, TWINKLE, quietMask, scene, seeded, starField } from './scene-kit'
 import type { Scene } from './scene-kit'
 
 export type { Scene } from './scene-kit'
@@ -88,43 +88,117 @@ const AURORA_SVG = `${OPEN}
 <g class="sky"><g class="meteor"><line x1="0" y1="0" x2="-170" y2="-38" stroke="url(#trail)" stroke-width="1.6" stroke-linecap="round"/></g></g>
 </svg>`
 
-// A low sun glowing in the upper right, warm haze breathing in the corners.
+// ── dusk: a low sun sinking behind thin cloud, warm haze in the corners ──
+// The sun and its glow sit in the upper right, streaks of cloud lit pink pass
+// in front of it, and at night the first stars and the evening star come out.
+// Now and then a small flock crosses in front of the sun.
+function flock(): string {
+  const rand = seeded(23)
+  let out = ''
+
+  for (let i = 0; i < 7; i++) {
+    const x = i * 38 + rand() * 20
+    const y = Math.abs(i - 3) * 14 + rand() * 10
+    const s = (0.7 + rand() * 0.5).toFixed(2)
+    out += `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${s})"><path class="bird" d="M-12 0 Q-6 -7 0 0 Q6 -7 12 0" style="animation-delay:-${(rand() * 0.8).toFixed(2)}s"/></g>`
+  }
+
+  return out
+}
+
 const DUSK_SVG = `${OPEN}
 <defs>
-  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="110"/></filter>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" class="s0"/><stop offset="1" class="s1"/>
-  </linearGradient>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="90"/></filter>
+  <filter id="haze" x="-20%" y="-300%" width="140%" height="700%"><feGaussianBlur stdDeviation="7"/></filter>
+  <filter id="rim" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+  <radialGradient id="glow"><stop offset="0" class="g0"/><stop offset=".35" class="g1"/><stop offset="1" class="g2"/></radialGradient>
+  <radialGradient id="disc"><stop offset="0" class="d0"/><stop offset="1" class="d1"/></radialGradient>
 </defs>
 <style>
-  .s0 { stop-color: #f6e6da; } .s1 { stop-color: #f3ece6; }
-  .sun { fill: #f4a76b; opacity: .6; }
-  .rose { fill: #e7a0a8; opacity: .45; }
-  .lav { fill: #b9a3cf; opacity: .40; }
+  .bg { fill: #f5ece6; }
+  .g0 { stop-color: #f9c79a; stop-opacity: .75; } .g1 { stop-color: #f3a88a; stop-opacity: .3; } .g2 { stop-color: #f3a88a; stop-opacity: 0; }
+  .d0 { stop-color: #fff3e0; } .d1 { stop-color: #f8bf8c; }
+  .sun { opacity: .85; }
+  .rose { fill: #eaa3ad; opacity: .32; }
+  .lav { fill: #bba6d6; opacity: .3; }
+  .peach { fill: #f6c3a0; opacity: .34; }
+  .streak { fill: #eeae9e; opacity: .5; } .streak.hi { fill: #f9d6bd; opacity: .6; }
+  .bird { fill: none; stroke: #7a5560; stroke-width: 2.2; stroke-linecap: round; opacity: .55; }
+  .sky { display: none; }
   @media (prefers-color-scheme: dark) {
-    .s0 { stop-color: #23162a; } .s1 { stop-color: #140f1c; }
-    .sun { fill: #c7623a; opacity: .55; }
-    .rose { fill: #8e3a5a; opacity: .45; }
-    .lav { fill: #4a3570; opacity: .55; }
+    .bg { fill: #1e1624; }
+    .g0 { stop-color: #e07a46; stop-opacity: .55; } .g1 { stop-color: #a8455a; stop-opacity: .24; } .g2 { stop-color: #a8455a; stop-opacity: 0; }
+    .d0 { stop-color: #ffd29e; } .d1 { stop-color: #e2753f; }
+    .sun { opacity: .72; }
+    .rose { fill: #8e3a5a; opacity: .38; }
+    .lav { fill: #4a3570; opacity: .5; }
+    .peach { fill: #a4503c; opacity: .3; }
+    .streak { fill: #6e3049; opacity: .6; } .streak.hi { fill: #c0604c; opacity: .45; }
+    .bird { stroke: #120c16; opacity: .8; }
+    .sky { display: inline; }
   }
-  .g { transform-box: fill-box; transform-origin: center; }
-  .sun { animation: breathe 38s ease-in-out infinite alternate; }
-  .rose { animation: sway 54s ease-in-out infinite alternate; }
-  .lav { animation: sway 62s ease-in-out infinite alternate-reverse; }
-  @keyframes breathe { from { transform: scale(1); } to { transform: scale(1.18) translate(-40px,30px); } }
-  @keyframes sway { from { transform: translate(0,0); } to { transform: translate(160px,-60px); } }
+  .blob { transform-box: fill-box; transform-origin: center; }
+  .peach { animation: driftA 50s ease-in-out infinite alternate; }
+  .rose { animation: driftB 58s ease-in-out infinite alternate; }
+  .lav { animation: driftC 64s ease-in-out infinite alternate; }
+  @keyframes driftA { from { transform: translate(0,0) scale(1); } to { transform: translate(-200px,40px) scale(1.15); } }
+  @keyframes driftB { from { transform: translate(0,0) scale(1.05); } to { transform: translate(180px,50px) scale(.92); } }
+  @keyframes driftC { from { transform: translate(0,0) scale(.95); } to { transform: translate(90px,-70px) scale(1.12); } }
+  .sinking { animation: sink 90s ease-in-out infinite alternate; }
+  @keyframes sink { from { transform: translate(0,0); } to { transform: translate(-30px,46px); } }
+  .pulse { transform-box: fill-box; transform-origin: center; animation: pulse 14s ease-in-out infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+  .east { animation: east 80s ease-in-out infinite alternate; }
+  .west { animation: west 96s ease-in-out infinite alternate; }
+  @keyframes east { from { transform: translateX(0); } to { transform: translateX(-90px); } }
+  @keyframes west { from { transform: translateX(0); } to { transform: translateX(70px); } }
+  ${TWINKLE}
+  .venus { animation: venus 7s ease-in-out infinite alternate; }
+  @keyframes venus { from { opacity: .7; } to { opacity: 1; } }
+  .flock { opacity: 0; animation: flock 56s linear infinite; animation-delay: 9s; }
+  @keyframes flock {
+    0% { transform: translate(1700px,250px); opacity: 0; }
+    2% { opacity: 1; }
+    40% { transform: translate(-320px,130px); opacity: 1; }
+    41%, 100% { transform: translate(-320px,130px); opacity: 0; }
+  }
+  .bird { transform-box: fill-box; transform-origin: center; animation: flap .5s ease-in-out infinite alternate; }
+  @keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(-.35); } }
   ${CALM}
 </style>
-<rect width="1600" height="1000" fill="url(#sky)"/>
-<g filter="url(#soft)">
-  <circle class="g sun" cx="1380" cy="190" r="260"/>
-  <ellipse class="g rose" cx="200" cy="140" rx="380" ry="200"/>
-  <ellipse class="g lav" cx="240" cy="820" rx="360" ry="190"/>
-  <ellipse class="g rose" cx="1420" cy="800" rx="300" ry="170"/>
+<rect class="bg" width="1600" height="1000"/>
+<g class="sky">
+  ${starField({ seed: 19, count: 80, y1: 560, lean: 1.4, quiet: 0.8, twinkle: 0.35, bright: 0.04, tints: ['#fff3dc', '#ffd9c4', '#ffffff'], oMin: 0.15, oMax: 0.55, avoid: { x: 1330, y: 230, r: 340 } })}
+  <circle cx="1040" cy="110" r="10" fill="#fff4dc" opacity=".09"/><circle class="venus" cx="1040" cy="110" r="2.4" fill="#fff6e4"/>
 </g>
+<g filter="url(#soft)">
+  <ellipse class="blob peach" cx="900" cy="30" rx="420" ry="150"/>
+  <ellipse class="blob rose" cx="220" cy="150" rx="420" ry="200"/>
+  <ellipse class="blob lav" cx="130" cy="460" rx="300" ry="160"/>
+  <ellipse class="blob rose" cx="1500" cy="480" rx="260" ry="140" style="animation-direction:alternate-reverse"/>
+</g>
+<g class="sinking">
+  <circle class="pulse" cx="1330" cy="230" r="430" fill="url(#glow)"/>
+  <circle class="sun" cx="1330" cy="230" r="62" fill="url(#disc)" filter="url(#rim)"/>
+</g>
+<g filter="url(#haze)">
+  <g class="east">
+    <ellipse class="streak" cx="1240" cy="300" rx="340" ry="11"/>
+    <ellipse class="streak hi" cx="1420" cy="266" rx="220" ry="7"/>
+    <ellipse class="streak" cx="1090" cy="352" rx="260" ry="9"/>
+  </g>
+  <g class="west">
+    <ellipse class="streak" cx="260" cy="250" rx="300" ry="10"/>
+    <ellipse class="streak hi" cx="430" cy="214" rx="180" ry="6"/>
+  </g>
+</g>
+<g class="flock">${flock()}</g>
 </svg>`
 
-// Slow swells rolling along the top edge.
+// ── tide: swells rolling along the top edge, light falling through the water ──
+// Four layers of swell with a bright line on each crest, glints flashing on
+// the water, slanting shafts of light below, and at night faint sea sparks
+// along the sides. Now and then a column of bubbles rises at the left.
 function wave(y: number, amp: number): string {
   let d = `M0 0 L0 ${y}`
   for (let x = 0; x <= 3200; x += 400) {
@@ -134,195 +208,212 @@ function wave(y: number, amp: number): string {
   return `${d} L3200 0 Z`
 }
 
-const TIDE_SVG = `${OPEN}
-<style>
-  .bg { fill: #e9f2f2; }
-  .w1 { fill: #9fcfcf; opacity: .55; }
-  .w2 { fill: #7bb8c4; opacity: .45; }
-  .w3 { fill: #5c9fb5; opacity: .35; }
-  .foam { fill: #cfe7e4; opacity: .5; }
-  @media (prefers-color-scheme: dark) {
-    .bg { fill: #0a171b; }
-    .w1 { fill: #13434a; opacity: .75; }
-    .w2 { fill: #1b5a63; opacity: .55; }
-    .w3 { fill: #26707a; opacity: .45; }
-    .foam { fill: #2f7f84; opacity: .25; }
+function crest(y: number, amp: number): string {
+  let d = `M0 ${y}`
+  for (let x = 0; x <= 3200; x += 400) {
+    d += ` Q${x + 100} ${y + amp} ${x + 200} ${y} T${x + 400} ${y}`
   }
-  .w1 { animation: roll 40s linear infinite; }
-  .w2 { animation: roll 56s linear infinite reverse; }
-  .w3 { animation: roll 72s linear infinite; }
-  .foam { animation: bob 18s ease-in-out infinite alternate; }
-  @keyframes roll { from { transform: translateX(0); } to { transform: translateX(-1600px); } }
-  @keyframes bob { from { transform: translateY(0); } to { transform: translateY(18px); } }
-  ${CALM}
-</style>
-<rect class="bg" width="1600" height="1000"/>
-<path class="w3" d="${wave(250, 46)}"/>
-<path class="w2" d="${wave(190, 40)}"/>
-<path class="w1" d="${wave(130, 34)}"/>
-<g class="foam">
-  <ellipse cx="120" cy="900" rx="220" ry="40"/>
-  <ellipse cx="1480" cy="880" rx="200" ry="36"/>
-</g>
-</svg>`
 
-// A night sky with twinkling stars, thinner in the middle where the words sit.
-function stars(): string {
-  let seed = 7
-  const rand = (): number => {
-    seed = (seed * 16807) % 2147483647
+  return d
+}
 
-    return seed / 2147483647
-  }
+function glints(): string {
+  const rand = seeded(31)
   let out = ''
 
-  for (let i = 0; i < 140; i++) {
-    const x = rand() * 1600
-    const y = rand() * 1000
-    const middle = x > 420 && x < 1180 && y > 180 && y < 860
-    if (middle && rand() < 0.75) {
-      continue
-    }
-    const r = (0.8 + rand() * 1.8).toFixed(1)
-    const delay = (rand() * 9).toFixed(1)
-    const speed = (4 + rand() * 6).toFixed(1)
-    out += `<circle class="st" cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r}" style="animation-duration:${speed}s;animation-delay:-${delay}s"/>`
+  for (let i = 0; i < 60; i++) {
+    const x = Math.round(rand() * 1600)
+    const y = Math.round(20 + rand() * 190)
+    const r = (0.8 + rand() * 1.6).toFixed(1)
+    out += `<circle class="gl" cx="${x}" cy="${y}" r="${r}" style="animation-duration:${(3 + rand() * 5).toFixed(1)}s;animation-delay:-${(rand() * 8).toFixed(1)}s"/>`
   }
 
   return out
 }
 
-const STARS_SVG = `${OPEN}
-<defs>
-  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="120"/></filter>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="s0"/><stop offset="1" class="s1"/></linearGradient>
-</defs>
-<style>
-  .s0 { stop-color: #e4e6f4; } .s1 { stop-color: #f1eff6; }
-  .st { fill: #6d6fa8; opacity: .35; }
-  .neb { fill: #b8b4e6; opacity: .35; }
-  @media (prefers-color-scheme: dark) {
-    .s0 { stop-color: #070915; } .s1 { stop-color: #11112a; }
-    .st { fill: #f2f0ff; opacity: .8; }
-    .neb { fill: #2e2a6a; opacity: .5; }
-  }
-  .st { animation-name: twinkle; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-direction: alternate; }
-  @keyframes twinkle { from { opacity: .15; } to { opacity: .9; } }
-  ${CALM}
-</style>
-<rect width="1600" height="1000" fill="url(#sky)"/>
-<g filter="url(#soft)">
-  <ellipse class="neb" cx="1300" cy="180" rx="380" ry="160"/>
-  <ellipse class="neb" cx="220" cy="820" rx="320" ry="140"/>
-</g>
-<g>${stars()}</g>
-</svg>`
+function shafts(): string {
+  const rand = seeded(37)
+  let out = ''
 
-// A hero's city at night: a skyline with lit windows, two searchlights sweeping
-// the sky, a crest glowing on the clouds, and now and then a caped figure
-// streaking across the top. By day the same city under a warm morning sky.
-function skyline(): string {
-  let seed = 11
-  const rand = (): number => {
-    seed = (seed * 16807) % 2147483647
-
-    return seed / 2147483647
-  }
-  let towers = ''
-  let windows = ''
-  let x = -20
-
-  while (x < 1620) {
-    const w = 50 + rand() * 70
-    // Tall at the sides, low in the middle where the message box sits.
-    const side = Math.min(1, Math.abs(x + w / 2 - 800) / 700)
-    const h = 60 + side * side * (220 + rand() * 200)
-    const top = 1000 - h
-    towers += `<rect x="${x.toFixed(0)}" y="${top.toFixed(0)}" width="${w.toFixed(0)}" height="${h.toFixed(0)}"/>`
-    for (let wy = top + 14; wy < 990; wy += 22) {
-      for (let wx = x + 8; wx < x + w - 10; wx += 16) {
-        if (rand() < 0.22) {
-          windows += `<rect x="${wx.toFixed(0)}" y="${wy.toFixed(0)}" width="6" height="9" style="animation-delay:-${(rand() * 20).toFixed(1)}s"/>`
-        }
-      }
-    }
-    x += w + 4
+  for (const x of [120, 330, 1180, 1390, 1540]) {
+    const lean = 90 + rand() * 60
+    const w = 40 + rand() * 40
+    const timing = `animation-duration:${(9 + rand() * 6).toFixed(1)}s;animation-delay:-${(rand() * 10).toFixed(1)}s`
+    out += `<polygon class="shaft" points="${x},180 ${(x + w).toFixed(0)},180 ${(x + w * 3 + lean).toFixed(0)},760 ${(x + lean).toFixed(0)},760" style="${timing}"/>`
   }
 
-  return `<g class="city">${towers}</g><g class="win">${windows}</g>`
+  return out
 }
 
-const HERO_SVG = `${OPEN}
+function bubbles(): string {
+  const rand = seeded(43)
+  let out = ''
+
+  for (let i = 0; i < 9; i++) {
+    const x = (rand() * 40 - 20).toFixed(0)
+    const r = (3 + rand() * 6).toFixed(1)
+    out += `<circle class="bub" cx="${x}" cy="0" r="${r}" style="animation-delay:${(i * 0.5 + rand() * 0.4).toFixed(2)}s"/>`
+  }
+
+  return out
+}
+
+const TIDE_SVG = `${OPEN}
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" class="k0"/><stop offset=".65" class="k1"/><stop offset="1" class="k2"/>
-  </linearGradient>
-  <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0">
-    <stop offset="0" class="b0"/><stop offset="1" class="b1"/>
-  </linearGradient>
-  <radialGradient id="halo"><stop offset="0" class="h0"/><stop offset="1" class="h1"/></radialGradient>
-  <linearGradient id="trail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="t0"/><stop offset="1" class="t1"/></linearGradient>
-  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="40"/></filter>
+  <filter id="beam" x="-50%" y="-20%" width="200%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>
+  <radialGradient id="glare"><stop offset="0" class="e0"/><stop offset="1" class="e1"/></radialGradient>
+  <linearGradient id="fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="f0"/><stop offset="1" class="f1"/></linearGradient>
+  ${quietMask('quiet', 0.25)}
 </defs>
 <style>
-  .k0 { stop-color: #cfe0f4; } .k1 { stop-color: #f3e6cc; } .k2 { stop-color: #f6d7a8; }
-  .b0 { stop-color: #fff3c4; stop-opacity: .5; } .b1 { stop-color: #fff3c4; stop-opacity: 0; }
-  .h0 { stop-color: #ffd36b; stop-opacity: .55; } .h1 { stop-color: #ffd36b; stop-opacity: 0; }
-  .t0 { stop-color: #c8202f; stop-opacity: 0; } .t1 { stop-color: #c8202f; stop-opacity: .55; }
-  .city { fill: #6f7c94; opacity: .5; }
-  .win { fill: #fdf3d6; opacity: .55; }
-  .crest { fill: none; stroke: #b2852a; stroke-width: 7; stroke-linejoin: round; opacity: .55; }
-  .crestFill { fill: #c8202f; opacity: .35; }
-  .flyer { fill: #1d2433; }
-  .cape { fill: #c8202f; }
+  .bg { fill: #ecf4f4; }
+  .w4 { fill: #c0e0df; opacity: .5; }
+  .w3 { fill: #8fc6c9; opacity: .45; }
+  .w2 { fill: #6cafbb; opacity: .42; }
+  .w1 { fill: #4a95ab; opacity: .4; }
+  .line { fill: none; stroke: #ffffff; stroke-width: 2; opacity: .7; }
+  .gl { fill: #ffffff; }
+  .f0 { stop-color: #b9e2df; stop-opacity: .9; } .f1 { stop-color: #b9e2df; stop-opacity: 0; }
+  .e0 { stop-color: #ffffff; stop-opacity: .6; } .e1 { stop-color: #ffffff; stop-opacity: 0; }
+  .bub { fill: none; stroke: #5fa8b4; stroke-width: 1.6; }
+  .sea { display: none; }
   @media (prefers-color-scheme: dark) {
-    .k0 { stop-color: #05070f; } .k1 { stop-color: #0d1128; } .k2 { stop-color: #3a1424; }
-    .b0 { stop-color: #dfe8ff; stop-opacity: .22; } .b1 { stop-color: #dfe8ff; stop-opacity: 0; }
-    .h0 { stop-color: #ffcf5a; stop-opacity: .35; } .h1 { stop-color: #ffcf5a; stop-opacity: 0; }
-    .t0 { stop-color: #ff4d5e; stop-opacity: 0; } .t1 { stop-color: #ff4d5e; stop-opacity: .7; }
-    .city { fill: #04050b; opacity: .95; }
-    .win { fill: #ffd27a; opacity: .7; }
-    .crest { stroke: #ffcf5a; opacity: .75; }
-    .crestFill { fill: #ff3346; opacity: .4; }
-    .flyer { fill: #2a3256; }
-    .cape { fill: #e0283a; }
+    .bg { fill: #0f1f24; }
+    .w4 { fill: #0f2c33; opacity: .85; }
+    .w3 { fill: #12393f; opacity: .8; }
+    .w2 { fill: #17505a; opacity: .62; }
+    .w1 { fill: #1e6670; opacity: .52; }
+    .line { stroke: #7fdcde; stroke-width: 1.5; opacity: .35; }
+    .gl { fill: #d9fbff; }
+    .f0 { stop-color: #3c9096; stop-opacity: .5; } .f1 { stop-color: #3c9096; stop-opacity: 0; }
+    .e0 { stop-color: #9fe8e6; stop-opacity: .16; } .e1 { stop-color: #9fe8e6; stop-opacity: 0; }
+    .bub { stroke: #7fd6dc; stroke-width: 1.3; opacity: .7; }
+    .sea { display: inline; }
   }
-  .beam { transform-box: view-box; }
-  .beam.l { transform-origin: 220px 1000px; animation: sweepL 14s ease-in-out infinite alternate; }
-  .beam.r { transform-origin: 1380px 1000px; animation: sweepR 17s ease-in-out infinite alternate; }
-  @keyframes sweepL { from { transform: rotate(-12deg); } to { transform: rotate(38deg); } }
-  @keyframes sweepR { from { transform: rotate(12deg); } to { transform: rotate(-36deg); } }
-  .glow { transform-box: fill-box; transform-origin: center; animation: glow 6s ease-in-out infinite alternate; }
-  @keyframes glow { from { opacity: .7; transform: scale(.96); } to { opacity: 1; transform: scale(1.06); } }
-  .win rect { animation: flick 20s steps(1) infinite; }
-  @keyframes flick { 0%, 92% { opacity: 1; } 93%, 100% { opacity: .2; } }
-  /* Hidden unless it is flying, so a still scene never leaves it in a corner. */
-  .fly { opacity: 0; animation: fly 22s linear infinite; }
-  @keyframes fly {
-    0% { transform: translate(-300px, 170px) rotate(-8deg); opacity: 0; }
-    3% { opacity: 1; }
-    22% { transform: translate(1900px, 40px) rotate(-8deg); opacity: 1; }
-    23%, 100% { transform: translate(1900px, 40px) rotate(-8deg); opacity: 0; }
+  .r1 { animation: roll 40s linear infinite; }
+  .r2 { animation: roll 56s linear infinite reverse; }
+  .r3 { animation: roll 72s linear infinite; }
+  .r4 { animation: roll 96s linear infinite reverse; }
+  @keyframes roll { from { transform: translateX(0); } to { transform: translateX(-1600px); } }
+  .heave { animation: heave 14s ease-in-out infinite alternate; }
+  @keyframes heave { from { transform: translateY(0); } to { transform: translateY(12px); } }
+  .gl { opacity: 0; animation: glint ease-in-out infinite; }
+  @keyframes glint { 0%, 78% { opacity: 0; } 86% { opacity: .9; } 100% { opacity: 0; } }
+  .shaft { fill: url(#fall); animation: shaft ease-in-out infinite alternate; }
+  @keyframes shaft { from { opacity: .25; } to { opacity: 1; } }
+  .glare { transform-box: fill-box; transform-origin: center; animation: glare 20s ease-in-out infinite alternate; }
+  @keyframes glare { from { transform: scale(.9); } to { transform: scale(1.1); } }
+  ${TWINKLE}
+  .spark { animation: spark 30s ease-in-out infinite alternate; }
+  @keyframes spark { from { transform: translateY(0); } to { transform: translateY(-40px); } }
+  .rise { opacity: 0; animation: rise 38s linear infinite; animation-delay: 7s; }
+  @keyframes rise { 0% { opacity: 0; } 1% { opacity: 1; } 30% { opacity: 1; } 31%, 100% { opacity: 0; } }
+  .bub { animation: bub 11s ease-in infinite; }
+  @keyframes bub { 0% { transform: translate(0,0); opacity: 0; } 10% { opacity: .8; } 100% { transform: translate(14px,-560px); opacity: 0; } }
+  ${CALM}
+</style>
+<rect class="bg" width="1600" height="1000"/>
+<g mask="url(#quiet)"><g filter="url(#beam)">${shafts()}</g></g>
+<g class="sea"><g class="spark">${starField({ seed: 47, count: 70, y0: 360, y1: 940, quiet: 1, twinkle: 0.6, bright: 0.05, tints: ['#7fe6e0', '#a8f0ff'], oMin: 0.2, oMax: 0.55 })}</g></g>
+<g class="heave">
+  <g class="r4"><path class="w4" d="${wave(310, 30)}"/></g>
+  <g class="r3"><path class="w3" d="${wave(250, 46)}"/><path class="line" d="${crest(250, 46)}" style="opacity:.3"/></g>
+  <g class="r2"><path class="w2" d="${wave(190, 40)}"/><path class="line" d="${crest(190, 40)}"/></g>
+  <g class="r1"><path class="w1" d="${wave(130, 34)}"/><path class="line" d="${crest(130, 34)}"/></g>
+</g>
+<circle class="glare" cx="1320" cy="90" r="420" fill="url(#glare)"/>
+<g>${glints()}</g>
+<g class="rise"><g transform="translate(150 900)">${bubbles()}</g></g>
+</svg>`
+
+// ── stars: a deep night with the Milky Way across the upper right ──
+// A band of glow and a dense dusting of faint stars, split by a dark lane of
+// dust, over a field of brighter stars, a few with a faint cross. A shooting
+// star falls the other way from aurora's, and now and then a satellite creeps
+// across the top. By day the band is a pale wash and the stars are few.
+function milkyWay(): string {
+  const rand = seeded(71)
+  const out: string[] = []
+  // Along the line from (560,-60) to (1700,560), spread to either side.
+  const [ax, ay, bx, by] = [560, -60, 1700, 560]
+  const len = Math.hypot(bx - ax, by - ay)
+  const [nx, ny] = [-(by - ay) / len, (bx - ax) / len]
+
+  for (let i = 0; i < 420; i++) {
+    const t = rand()
+    const g = Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(2 * Math.PI * rand())
+    const x = ax + (bx - ax) * t + nx * g * 70
+    const y = ay + (by - ay) * t + ny * g * 70
+    const r = (0.35 + rand() * 0.5).toFixed(2)
+    const o = (0.3 + rand() * 0.45).toFixed(2)
+    out.push(`<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r}" opacity="${o}"/>`)
+  }
+
+  return out.join('')
+}
+
+const STARS_SVG = `${OPEN}
+<defs>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="60"/></filter>
+  <filter id="lane" x="-20%" y="-100%" width="140%" height="300%">
+    <feTurbulence type="fractalNoise" baseFrequency=".012 .05" numOctaves="3" seed="9"/>
+    <feDisplacementMap in="SourceGraphic" scale="70"/><feGaussianBlur stdDeviation="9"/>
+  </filter>
+  <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="160" y2="-50">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </linearGradient>
+  ${quietMask('quiet', 0.35)}
+</defs>
+<style>
+  .bg { fill: #eceef6; }
+  .band { fill: #b3aaec; opacity: .6; }
+  .core { fill: #ffffff; opacity: .7; }
+  .dust { fill: #eceef6; opacity: .6; }
+  .night, .sky { display: none; }
+  .day { display: inline; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0e1020; }
+    .band { fill: #3a3888; opacity: .55; }
+    .core { fill: #9a90d8; opacity: .28; }
+    .dust { fill: #0e1020; opacity: .6; }
+    .night, .sky { display: inline; }
+    .day { display: none; }
+  }
+  .mw { fill: #e8ebff; }
+  .breathe { animation: breathe 40s ease-in-out infinite alternate; }
+  @keyframes breathe { from { opacity: .8; } to { opacity: 1; } }
+  ${TWINKLE}
+  .meteor { opacity: 0; animation: meteor 33s linear infinite; animation-delay: 12s; }
+  @keyframes meteor {
+    0% { transform: translate(1380px,60px); opacity: 0; }
+    1% { opacity: .9; }
+    4.5% { transform: translate(830px,230px); opacity: 0; }
+    100% { transform: translate(830px,230px); opacity: 0; }
+  }
+  .sat { opacity: 0; animation: sat 150s linear infinite; animation-delay: 30s; }
+  @keyframes sat {
+    0% { transform: translate(-40px,120px); opacity: 0; }
+    1% { opacity: .7; }
+    45% { transform: translate(1640px,50px); opacity: .7; }
+    46%, 100% { transform: translate(1640px,50px); opacity: 0; }
   }
   ${CALM}
 </style>
-<rect width="1600" height="1000" fill="url(#sky)"/>
-<polygon class="beam l" points="220,1000 150,-200 290,-200" fill="url(#beam)"/>
-<polygon class="beam r" points="1380,1000 1310,-200 1450,-200" fill="url(#beam)"/>
-<g class="glow">
-  <circle cx="1330" cy="210" r="190" fill="url(#halo)"/>
-  <path class="crestFill" d="M1330 120 L1410 150 L1400 240 Q1380 300 1330 330 Q1280 300 1260 240 L1250 150 Z"/>
-  <path class="crest" d="M1330 120 L1410 150 L1400 240 Q1380 300 1330 330 Q1280 300 1260 240 L1250 150 Z"/>
-  <path class="crest" d="M1282 268 L1330 238 L1378 268 M1282 224 L1330 194 L1378 224"/>
+<rect class="bg" width="1600" height="1000"/>
+<g mask="url(#quiet)" class="breathe">
+  <g filter="url(#soft)">
+    <ellipse class="band" cx="1130" cy="250" rx="760" ry="130" transform="rotate(28.5 1130 250)"/>
+    <ellipse class="core" cx="1180" cy="276" rx="440" ry="60" transform="rotate(28.5 1180 276)"/>
+  </g>
+  <g class="night mw">${milkyWay()}</g>
+  <ellipse class="dust" cx="1150" cy="262" rx="560" ry="20" transform="rotate(28.5 1150 262)" filter="url(#lane)"/>
 </g>
-<g class="fly">
-  <rect x="-260" y="-4" width="260" height="8" rx="4" fill="url(#trail)"/>
-  <path class="cape" d="M-6 -6 Q-40 -26 -70 -6 Q-46 4 -70 18 Q-36 14 -6 6 Z"/>
-  <ellipse class="flyer" cx="12" cy="0" rx="30" ry="7"/>
-  <circle class="flyer" cx="46" cy="-2" r="7"/>
-  <rect class="flyer" x="48" y="-4" width="26" height="4" rx="2"/>
+<g class="sky">${starField({ seed: 7, count: 190, lean: 1.2, quiet: 0.75, twinkle: 0.4, bright: 0.07, spikes: true, tints: ['#ffffff', '#ffffff', '#cfe0ff', '#fff0d4'], oMin: 0.25, oMax: 0.8 })}</g>
+<g class="day">${starField({ seed: 8, count: 140, quiet: 0.8, twinkle: 0.3, bright: 0, tints: ['#5d60a0', '#7a5fb0'], rMin: 0.8, rMax: 1.7, oMin: 0.25, oMax: 0.6 })}</g>
+<g class="sky">
+  <g class="meteor"><line x1="0" y1="0" x2="160" y2="-50" stroke="url(#trail)" stroke-width="1.6" stroke-linecap="round"/></g>
+  <g class="sat"><circle r="1.3" fill="#e8ecff"/></g>
 </g>
-${skyline()}
 </svg>`
 
 const BASE_SCENES: readonly Scene[] = [
@@ -339,38 +430,32 @@ const BASE_SCENES: readonly Scene[] = [
   scene(
     'dusk',
     'Dusk',
-    'A low sun glowing in a warm evening haze',
+    'A low sun sinking behind thin pink cloud, the first stars coming out',
     DUSK_SVG,
     { accent: '#b4572e', danger: '#b8323f', success: '#4f7d3a', warning: '#a8700f', pro: '#7a4f94' },
     { 'surface-0': '#efe4dc', 'surface-1': '#f5ece6', 'surface-2': '#fbf6f2', 'surface-3': '#fbf6f2', 'text-primary': '#241a1c', 'text-secondary': '#4d3d3f', 'text-muted': '#665557' },
     { 'surface-0': '#16101c', 'surface-1': '#1e1624', 'surface-2': '#251c2c', 'surface-3': '#2a2132', 'text-primary': '#f4e9e6', 'text-secondary': '#d6c6c4', 'text-muted': '#ad9d9f' },
+    { 0: '#ffd8c8' },
   ),
   scene(
     'tide',
     'Tide',
-    'Slow swells rolling along the top edge',
+    'Slow swells rolling along the top edge, light glinting and falling through the water',
     TIDE_SVG,
     { accent: '#1d7f8c', danger: '#bf3f45', success: '#2f8a5a', warning: '#a9741a', pro: '#5f5aa8' },
     { 'surface-0': '#e3eeee', 'surface-1': '#ecf4f4', 'surface-2': '#f6fafa', 'surface-3': '#f6fafa', 'text-primary': '#0f1e21', 'text-secondary': '#33474b', 'text-muted': '#4e6367' },
     { 'surface-0': '#0a171b', 'surface-1': '#0f1f24', 'surface-2': '#13262c', 'surface-3': '#172c32', 'text-primary': '#e5f2f2', 'text-secondary': '#bfd3d4', 'text-muted': '#93aaac' },
+    { 0: '#c4f2f0' },
   ),
   scene(
     'stars',
     'Stars',
-    'A quiet night sky with twinkling stars',
+    'A deep night with the Milky Way across the upper sky and twinkling stars',
     STARS_SVG,
     { accent: '#5161c8', danger: '#c0434f', success: '#2f8a5a', warning: '#a9741a', pro: '#7b52b8' },
     { 'surface-0': '#e4e5f0', 'surface-1': '#eceef6', 'surface-2': '#f6f6fb', 'surface-3': '#f6f6fb', 'text-primary': '#15162a', 'text-secondary': '#3c3e58', 'text-muted': '#575974' },
     { 'surface-0': '#080a16', 'surface-1': '#0e1020', 'surface-2': '#131528', 'surface-3': '#181a2f', 'text-primary': '#eceefa', 'text-secondary': '#c6c8de', 'text-muted': '#9b9db8' },
-  ),
-  scene(
-    'hero',
-    'Hero',
-    'A night skyline with sweeping searchlights, a glowing crest and a caped figure flying past',
-    HERO_SVG,
-    { accent: '#2f63d6', danger: '#d0283a', success: '#2f8a4a', warning: '#b8861a', pro: '#c0392b' },
-    { 'surface-0': '#e9e4da', 'surface-1': '#f1ede5', 'surface-2': '#f9f7f2', 'surface-3': '#f9f7f2', 'text-primary': '#14161e', 'text-secondary': '#3c404e', 'text-muted': '#575b69' },
-    { 'surface-0': '#06080f', 'surface-1': '#0c0f1c', 'surface-2': '#111526', 'surface-3': '#161a2e', 'text-primary': '#f2f3f8', 'text-secondary': '#cbcedd', 'text-muted': '#a0a4b8' },
+    { 0: '#d6d9ff' },
   ),
 ]
 

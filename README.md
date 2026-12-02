@@ -34,9 +34,9 @@
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                             ░▒▓█ THE GOODS █▓▒░                              ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
-║ [01] AURORA-BACKDROP  ........................ v0.4.1                        ║
+║ [01] AURORA-BACKDROP  ........................ v0.5.0                        ║
 ║      A slow, drifting scene behind the conversation with a matching          ║
-║      colour theme, light and dark. 14 scenes, switched with /backdrop.       ║
+║      colour theme, light and dark. 8 scenes, switched with /backdrop.        ║
 ║      In the terminal it becomes an animated band above the prompt.           ║
 ║                                                                              ║
 ║ [02] SESSION-LINE  ........................... v0.1.0                        ║
@@ -81,7 +81,7 @@
 ║                                                                              ║
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
-║ Last run:  aurora-backdrop 24/24  -  session-line 5/5  -  taskdeck 29/29     ║
+║ Last run:  aurora-backdrop 25/25  -  session-line 5/5  -  taskdeck 29/29     ║
 ║            env-preflight 15/15                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║

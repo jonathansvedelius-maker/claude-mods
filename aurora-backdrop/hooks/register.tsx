@@ -41,10 +41,9 @@ async function savedScene($: EngineInterface): Promise<string> {
   return typeof saved === 'string' && NAMES.includes(saved) ? saved : DEFAULT_SCENE
 }
 
-// Scenes drawn with no glass. The desktop app turns links white over glass,
-// so these keep the theme's link color; their light stays dim at the edges.
-const NO_GLASS = ['aurora']
-const GLASS = { blur: 24, opacity: 0.95 }
+// Every scene is drawn with no glass. The desktop app turns links white over
+// glass, so this keeps the theme's link color; in return each scene paints its
+// ground in the prompt panel's own color and keeps its middle column quiet.
 
 // Host builds differ on the key that names a backdrop: the desktop app takes
 // `id`, while this CLI build's types still say `scene`. The mod tries `id`
@@ -60,7 +59,7 @@ export function lookFor(name: string, key: BackdropKey = 'id'): ThemeSetArgs | '
   if (scene === undefined) {
     return 'off'
   }
-  const backdrop = { [key]: scene.name, glass: NO_GLASS.includes(scene.name) ? false : GLASS }
+  const backdrop = { [key]: scene.name, glass: false }
 
   // Cast, since each build's types know only one of the two keys.
   return { colors: scene.colors, backdrop } as unknown as ThemeSetArgs
