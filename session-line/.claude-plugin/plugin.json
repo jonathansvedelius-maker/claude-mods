@@ -1,0 +1,6 @@
+{
+  "name": "session-line",
+  "version": "0.1.0",
+  "description": "A line above the prompt: context window use and a progress bar for the session's task list",
+  "types": "./types/index.d.ts"
+}

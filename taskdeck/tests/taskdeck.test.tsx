@@ -1,0 +1,430 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+import { clawdFrame } from '../hooks/live'
+import { meterSvg, spinnerSvg } from '../hooks/svg'
+import { activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
+
+// loosely typed: the mount target's props (scroll, view) are the engine's to fill
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const PANE: any = {
+  component: 'Pane',
+  requestId: 'taskdeck',
+  props: { title: 'Bakgrundsjobb', isFocused: false, bodyColumns: 80, placement: 'dock' },
+}
+
+test('helpers read ports, output paths and notifications', async () => {
+  expect(portFromCommand('npm run dev -- --port 4100')).toBe(4100)
+  expect(portFromCommand('PORT=8080 node server.js')).toBe(8080)
+  expect(portFromCommand('npx vite')).toBe(5173)
+  expect(portFromCommand('ls -la')).toBe(undefined)
+  expect(outputPathFrom('Output is being written to: /private/tmp/claude-501/-Users-x/abc-123/tasks/b1.output')).toBe('/private/tmp/claude-501/-Users-x/abc-123/tasks/b1.output')
+  // a path outside Claude Code's tasks folder is never read
+  expect(outputPathFrom('Output is being written to: /etc/passwd')).toBe(undefined)
+  expect(outputPathFrom('see /Users/me/.ssh/id_rsa.output')).toBe(undefined)
+  expect(isTaskOutput('/private/tmp/claude-501/a/b/tasks/../../../../etc/x.output')).toBe(false)
+  expect(stripAnsi('\x1b]8;;http://evil\x07klick\x1b]8;;\x07 \x1b[31mröd\x1b[0m\x07')).toBe('klick röd')
+  expect(notificationsIn('<task-notification>\n<task-id>b1</task-id>\n<status>failed</status>\n</task-notification>')).toEqual([{ id: 'b1', status: 'failed' }])
+  expect(elapsed(125_000)).toBe('2m 05s')
+  expect(portFromCommand('ssh -p 22 host')).toBe(undefined)
+  expect(portFromCommand('git log -p 10')).toBe(undefined)
+  expect(portFromCommand('curl localhost:3000/health')).toBe(undefined)
+  expect(portFromCommand('npx vite build')).toBe(undefined)
+  expect(portFromCommand('cd /tmp/x && python3 -u -m http.server 5173 --bind 127.0.0.1')).toBe(5173)
+  expect(essence('mkdir -p /a && cd /a && npm run dev')).toBe('npm run dev')
+  expect(portFromOutput('connecting to db at localhost:5432\n  ➜  Local:   http://localhost:5173/')).toBe(5173)
+  expect(toStatus('failed')).toBe('failed')
+  expect(toStatus('stopped')).toBe('killed')
+  const many = Array.from({ length: 61 }, (_, i) => ({ id: `t${i}`, kind: 'shell', title: 't', status: i === 0 ? 'running' : 'completed', startedAt: i, endedAt: i + 1 }) as const)
+  const kept = capped([...many])
+  expect(kept.length).toBe(60)
+  expect(kept.some(t => t.id === 't0')).toBe(true)
+})
+
+test('a background shell shows as a live server card, then as stopped', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'TaskStop' }, () => ({ result: { message: 'stopped', task_id: 'b42', task_type: 'local_bash' }, text: 'stopped' }))
+  on('tool.call', { tool: 'Bash' }, () => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b42' },
+    text: 'Command running in background with ID: b42.',
+  }))
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev -- --port 4100', description: 'Dev server', run_in_background: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Text', text: /Dev server/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Server/ })).toBeDefined()
+    await ui.unmount()
+  }
+
+  await $.tool.call({ tool: 'TaskStop', task_id: 'b42' })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Text', text: /KLARA · 1/ })).toBeDefined()
+    await ui.unmount()
+  }
+
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  await ui.press({ key: 'clear' })
+  expect((await ui.find({ type: 'Button', key: 'clear' }))?.text).toMatch(/Säker\? Rensa 1/)
+  expect(await ui.find({ type: 'Text', text: /Dev server/ })).toBeDefined()
+  await ui.press({ key: 'clear' })
+  expect(await ui.find({ type: 'Text', text: /Dev server/ })).toBe(undefined)
+})
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const BAND: any = {
+  component: 'AbovePrompt',
+  props: { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { top: 0 }, view: {} },
+}
+
+const bgShell = {
+  result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b7' },
+  text: 'Command running in background with ID: b7.',
+}
+
+test("the band stacks under another mod's band", async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    return <Box><Text>wrapup-knappar</Text></Box>
+  })
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...BAND })
+    expect(await ui.find({ type: 'Text', text: /wrapup-knappar/ })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'open' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('the band fills an empty one, and a live card ticks in its own Client', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...BAND })
+    expect(await ui.find({ type: 'Button', key: 'open' })).toBeDefined()
+    await ui.unmount()
+  }
+  const pane = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect(await pane.find({ type: 'Client', key: 'time-b7' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /^\d+s$/, in: 'time-b7' })).toBeDefined()
+})
+
+test('pressing Stoppa moves the card to the finished list', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('tool.call', { tool: 'TaskStop' }, () => ({ result: { message: 'stopped', task_id: 'b7', task_type: 'local_bash' }, text: 'stopped' }))
+  for (const surface of ['terminal', 'desktop'] as const) {
+    await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Button', key: 'stop-b7' })).toBeDefined()
+    await ui.press({ key: 'stop-b7' })
+    // the first press only arms it
+    expect((await ui.find({ type: 'Button', key: 'stop-b7' }))?.text).toMatch(/Säker/)
+    await ui.press({ key: 'stop-b7' })
+    expect(await ui.find({ type: 'Text', text: /KLARA · 1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'stop-b7' })).toBe(undefined)
+    await ui.unmount()
+    if (surface === 'terminal') {
+      // clear twice so the desktop round starts from nothing
+      const again = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+      await again.press({ key: 'clear' })
+      await again.press({ key: 'clear' })
+      await again.unmount()
+    }
+  }
+})
+
+test('agent activity lines and answers read well', async () => {
+  expect(activityOf('Read', { file_path: '/a/b/register.tsx' })).toBe('Läser register.tsx')
+  expect(activityOf('Grep', { pattern: 'TaskStop' })).toBe('Söker "TaskStop"')
+  expect(activityOf('Bash', { command: 'cd /x && npm test' })).toBe('Kör npm test')
+  expect(activityOf('mcp__playwright__browser_click', {})).toBe('MCP playwright · browser_click')
+  expect(firstLine('\n## Sammanfattning\n**Alla fem** mods finns.')).toBe('Sammanfattning')
+})
+
+test('a scheduled wakeup shows with a live countdown', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'ScheduleWakeup' }, () => ({
+    result: { scheduledFor: 1_700_000_300_000, clampedDelaySeconds: 300, wasClamped: false },
+    text: 'scheduled',
+  }))
+  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 300, reason: 'Kolla CI-körningen', prompt: '/loop kolla ci' })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Text', text: /SCHEMALAGT · 1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Kolla CI-körningen/ })).toBeDefined()
+    expect(await ui.find({ type: 'Client', key: 'count-wakeup' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('models read short and each kind of work wears its own hat', async () => {
+  expect(prettyModel('claude-sonnet-5-5')).toBe('Sonnet 5.5')
+  expect(prettyModel('claude-opus-5-5[1m]')).toBe('Opus 5.5')
+  expect(prettyModel('haiku')).toBe('Haiku')
+  const agent = (type: string) => ({ id: 'a', kind: 'agent', title: 't', detail: type, status: 'running', startedAt: 0 }) as const
+  expect(hatOf(agent('Explore'))).toBe('explorer')
+  expect(hatOf(agent('test-reviewer'))).toBe('detective')
+  expect(hatOf(agent('security-review'))).toBe('knight')
+  expect(hatOf(agent('ba-story-writer'))).toBe('scholar')
+  expect(hatOf(agent('statusline-setup'))).toBe('cap')
+  expect(hatOf(agent('claude-code-guide'))).toBe('wizard')
+  expect(hatOf(agent('e2e-tester'))).toBe('propeller')
+  expect(hatOf(agent('Plan'))).toBe('tophat')
+  expect(hatOf(agent('general-purpose'))).toBe('hardhat')
+  expect(hatOf({ id: 's', kind: 'shell', title: 's', status: 'running', startedAt: 0, port: 5173 })).toBe('chef')
+})
+
+test('the pane fits its width: mascots from medium up, two cards abreast when wide', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  const at = (bodyColumns: number) => ({ ...PANE, props: { ...PANE.props, bodyColumns } })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    // the smallest dock drops the mascot for a spinner; a narrow one keeps the small mascot
+    const tiny = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(26) })
+    expect(await tiny.find({ type: 'Client', key: 'mascot-b7' })).toBe(undefined)
+    expect(await tiny.find({ type: 'Client', key: 'spin-b7' })).toBeDefined()
+    await tiny.unmount()
+    const narrow = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(34) })
+    expect(await narrow.find({ type: 'Client', key: 'mascot-b7' })).toBeDefined()
+    await narrow.unmount()
+    const wide = await $.ui.mount({ plugin: 'taskdeck', surface, ...at(120) })
+    expect(await wide.find({ type: 'Client', key: 'mascot-b7' })).toBeDefined()
+    expect(await wide.find({ type: 'Box', key: 'cell-b7' })).toBeDefined()
+    // half blocks: two rows of six cells
+    expect((await wide.findAll({ type: 'Text', in: 'mascot-b7' })).length).toBe(12)
+    await wide.unmount()
+  }
+})
+
+test('a spawned agent gets its card at once, with its type, model and hat', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'ag1' }))
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Kartlägg hookar' } as never)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ plugin: 'taskdeck', surface, ...PANE })
+    expect(await ui.find({ type: 'Text', text: /Kartlägg hookar/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: 'Explore' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Haiku 5\.5/ })).toBeDefined()
+    expect(await ui.find({ type: 'Client', key: 'mascot-ag1' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('stopping that is refused says why and keeps the card live', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  const toasts: string[] = []
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('tool.call', { tool: 'TaskStop' }, () => ({ deny: 'inte nu' }))
+  on('ui.toast', ($, e) => { toasts.push(e.text); return { value: undefined } as never })
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  await ui.press({ key: 'stop-b7' })
+  await ui.press({ key: 'stop-b7' })
+  expect(toasts.some(t => /nekades/.test(t))).toBe(true)
+  expect(await ui.find({ type: 'Text', text: /AKTIVA · 1/ })).toBeDefined()
+})
+
+test('cron jobs come and go, a stopped loop clears its wakeup, a monitor gets a card', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'CronCreate' }, () => ({ result: { id: 'c1', humanSchedule: 'every 5 minutes', recurring: true }, text: 'ok' }))
+  on('tool.call', { tool: 'CronDelete' }, () => ({ result: { id: 'c1' }, text: 'ok' }))
+  on('tool.call', { tool: 'ScheduleWakeup' }, (_$, e) => ({
+    result: e.stop ? { scheduledFor: 0, clampedDelaySeconds: 0, wasClamped: false, stopped: true } : { scheduledFor: 1_700_000_120_000, clampedDelaySeconds: 120, wasClamped: false },
+    text: 'ok',
+  }))
+  on('tool.call', { tool: 'Monitor' }, () => ({ result: { taskId: 'm1', timeoutMs: 300000 }, text: 'ok' }))
+  await $.tool.call({ tool: 'CronCreate', cron: '*/5 * * * *', prompt: 'Kolla bygget' })
+  await $.tool.call({ tool: 'ScheduleWakeup', delaySeconds: 120, reason: 'Vänta på CI', prompt: '/loop ci' })
+  await $.tool.call({ tool: 'Monitor', description: 'Bevaka loggen', timeout_ms: 300000, command: 'tail -f x.log' })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect(await ui.find({ type: 'Text', text: /SCHEMALAGT · 2/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /every 5 minutes/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Bevaka loggen/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Bevakare' })).toBeDefined()
+  await $.tool.call({ tool: 'CronDelete', id: 'c1' })
+  await $.tool.call({ tool: 'ScheduleWakeup', stop: true })
+  expect(await ui.find({ type: 'Text', text: /SCHEMALAGT/ })).toBe(undefined)
+})
+
+test('the band keeps a quiet open button when nothing runs, and hides behind a survey', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND })
+  expect((await ui.find({ type: 'Button', key: 'open' }))?.text).toMatch(/Bakgrundsjobb/)
+  await ui.unmount()
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  const survey = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND, props: { ...(BAND as { props: object }).props, hasSurvey: true } } as never)
+  expect(await survey.find({ type: 'Button', key: 'open' })).toBe(undefined)
+})
+
+test('the cap drops the oldest finished first and never a live one', async () => {
+  const t = (i: number, live: boolean) => ({ id: `t${i}`, kind: 'shell', title: 't', status: live ? 'running' : 'completed', startedAt: i, endedAt: live ? undefined : i + 1 }) as const
+  const mixed = capped([t(0, false), t(1, false), ...Array.from({ length: 60 }, (_, i) => t(i + 2, true))])
+  expect(mixed.map(x => x.id).slice(0, 2)).toEqual(['t2', 't3'])
+  expect(mixed.length).toBe(60)
+  const allLive = capped(Array.from({ length: 62 }, (_, i) => t(i, true)))
+  expect(allLive.length).toBe(62)
+  expect(elapsed(3_725_000)).toBe('1h 02m')
+  expect(elapsed(-5)).toBe('0s')
+})
+
+test('Clawd walks while running, blinks, gets x-eyes on failure and greys out when stopped', async () => {
+  const run0 = clawdFrame('explorer', 'run', 1)
+  const run1 = clawdFrame('explorer', 'run', 2)
+  expect(run0[3]![0]).not.toBe(run1[3]![0])
+  expect(clawdFrame('explorer', 'done', 1)[3]![0]).toBe(clawdFrame('explorer', 'done', 2)[3]![0])
+  expect(clawdFrame('hardhat', 'run', 12)[1]![0]).toBe('######')
+  expect(clawdFrame('hardhat', 'fail', 1)[1]![0]).toBe('.#..#.')
+  expect(clawdFrame('hardhat', 'stop', 1)[1]![1]).toBe('#71717a')
+  // small enough to sit beside the text: six pixels by four
+  expect(clawdFrame('hardhat', 'run', 1).every(([row]) => row.length === 6)).toBe(true)
+  for (const hat of ['wizard', 'beanie', 'crown', 'headphones', 'chef', 'knight', 'scholar', 'cap'] as const) {
+    expect(clawdFrame(hat, 'run', 1)).toHaveLength(4)
+  }
+})
+
+test('a wide pane draws the timeline after the cards; a narrow one leaves it out', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  await $.tool.call({ tool: 'Bash', command: 'npx vite', description: 'Vite', run_in_background: true })
+  const at = (bodyColumns: number) => ({ ...PANE, props: { ...PANE.props, bodyColumns } })
+  const wide = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...at(80) })
+  expect(await wide.find({ type: 'Client', key: 'timeline' })).toBeDefined()
+  expect(await wide.find({ type: 'Text', text: 'Vite', in: 'timeline' })).toBeDefined()
+  await wide.unmount()
+  const narrow = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...at(40) })
+  expect(await narrow.find({ type: 'Client', key: 'timeline' })).toBe(undefined)
+  expect(await narrow.find({ type: 'Text', text: /\$ npx vite/ })).toBeDefined()
+})
+
+test('only Claude Code task output paths pass, and every terminal control is stripped', async () => {
+  // the '..' check on its own: this path matches the folder pattern
+  expect(isTaskOutput('/tmp/claude-501/../b/tasks/x.output')).toBe(false)
+  // paths that should pass
+  expect(outputPathFrom('done, see /private/tmp/claude-501/-Users-x/s1/tasks/b2.output')).toBe('/private/tmp/claude-501/-Users-x/s1/tasks/b2.output')
+  expect(outputPathFrom('Output is being written to: /tmp/claude-501/-Users-x/s1/tasks/b3.output.')).toBe('/tmp/claude-501/-Users-x/s1/tasks/b3.output')
+  // OSC ended by ST, and one never ended (it takes the rest, the safe way)
+  expect(stripAnsi('\x1b]8;;http://u\x1b\\länk\x1b]8;;\x1b\\')).toBe('länk')
+  expect(stripAnsi('före\x1b]0;titel utan slut')).toBe('före')
+  // tab and newline stay; carriage return, DEL and hidden-cursor CSI go
+  expect(stripAnsi('a\tb\nc\rd\x7fe\x1b[?25l')).toBe('a\tb\ncde')
+  // the 8-bit forms: C1 CSI and OSC, and any stray C1 control
+  expect(stripAnsi('\x9b31mröd\x9b0m')).toBe('röd')
+  expect(stripAnsi('\x9d8;;http://u\x9clänk')).toBe('länk')
+  expect(stripAnsi('x\x85y\x90z')).toBe('xyz')
+})
+
+test('a card clips what does not fit instead of spilling past its border', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('tool.call', { tool: 'Bash' }, () => bgShell)
+  await $.tool.call({ tool: 'Bash', command: 'until ! pgrep -f "sleep 290" >/dev/null; do sleep 5; done; echo klar och färdig nu', description: 'Vänta på en väldigt lång bakgrundskörning som har ett långt namn', run_in_background: true })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE, props: { ...PANE.props, bodyColumns: 40 } })
+  expect((await ui.find({ type: 'Box', key: 'card-b7' }))?.props).toMatchObject({ overflow: 'hidden' })
+  expect(await ui.find({ type: 'Text', text: /^\$ until/ })).toMatchObject({ props: { wrap: 'truncate-end' } })
+})
+
+test('cost is estimated from the price table and the context window fits the model', async () => {
+  const u = { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+  expect(Math.round(costOf('claude-sonnet-5-5', u) * 100) / 100).toBe(3)
+  expect(Math.round(costOf('claude-haiku-5-5', u) * 100) / 100).toBe(1.5)
+  expect(Math.round(costOf('claude-opus-5-5', u) * 100) / 100).toBe(6)
+  expect(windowOf('claude-haiku-5-5')).toBe(200_000)
+  expect(windowOf('claude-sonnet-5-5')).toBe(1_000_000)
+  expect(fmtCost(0.004)).toBe('<$0.01')
+  expect(fmtCost(1.234)).toBe('$1.23')
+  expect(fmtCost(42.6)).toBe('$43')
+})
+
+test('cache tokens are priced, the table is read in order, and cost reads at its edges', async () => {
+  const cents = (n: number) => Math.round(n * 1000) / 1000
+  const cache = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 }
+  expect(cents(costOf('claude-sonnet-5-5', cache))).toBe(2.7)
+  // opus-5-5 is matched before the older opus row, fable has its own
+  expect(cents(costOf('claude-opus-5-5', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(4)
+  expect(cents(costOf('claude-opus-4-1', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(5)
+  expect(cents(costOf('claude-fable-5-1', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(10)
+  // a model the table does not know falls back to the Opus 5.5 price
+  expect(cents(costOf('some-new-model', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(4)
+  expect(windowOf('CLAUDE-HAIKU-5-5')).toBe(200_000)
+  expect(windowOf('haiku')).toBe(200_000)
+  expect(windowOf('unknown')).toBe(1_000_000)
+  expect(fmtCost(0.004)).toBe('<$0.01')
+  expect(fmtCost(0.01)).toBe('$0.01')
+  expect(fmtCost(9.994)).toBe('$9.99')
+  expect(fmtCost(9.995)).toBe('$10')
+  expect(fmtCost(10)).toBe('$10')
+})
+
+test('the context bar fills by percent and turns amber at half, red at 80', async () => {
+  expect(ctxPct(340_000, 1_000_000)).toBe(34)
+  expect(ctxPct(250_000, 200_000)).toBe(100)
+  expect(ctxPct(5, 0)).toBe(0)
+  expect(ctxTone(49)).toBe('#a78bfa')
+  expect(ctxTone(50)).toBe('#fbbf24')
+  expect(ctxTone(79)).toBe('#fbbf24')
+  expect(ctxTone(80)).toBe('#f87171')
+})
+
+test('desktop draws an Svg spinner in the band and an Svg meter on an agent card, the terminal none', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'ag1' }))
+  on('turn.step', async function* (_$, e) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'end_turn',
+      usage: { model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    } as never
+  })
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Kartlägg hookar' } as never)
+  const stream = $.turn.step({ turnId: 't1', index: 0, model: 'claude-haiku-5-5', messageCount: 1, agentId: 'ag1' } as never)
+  for await (const _ of stream as AsyncIterable<unknown>) void _
+
+  const desk = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect((await desk.findAll({ type: 'Svg' })).length).toBe(1)
+  await desk.unmount()
+  const deskBand = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND })
+  expect((await deskBand.findAll({ type: 'Svg' })).length).toBe(1)
+  await deskBand.unmount()
+
+  const term = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...PANE })
+  expect((await term.findAll({ type: 'Svg' })).length).toBe(0)
+  expect(await term.find({ type: 'Text', text: /30%/ })).toBeDefined()
+  await term.unmount()
+  const termBand = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...BAND })
+  expect((await termBand.findAll({ type: 'Svg' })).length).toBe(0)
+  expect(await termBand.find({ type: 'Button', key: 'open' })).toBeDefined()
+  await termBand.unmount()
+})
+
+test('svg markup: meter gradient and clip, grow only on change, spinner ring', async () => {
+  const still = meterSvg(30, 30, false)
+  expect(still.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
+  for (const c of ['#7c3aed', '#a78bfa', '#eab308', '#f97316', '#ef4444']) expect(still.includes(c)).toBe(true)
+  expect(still.includes('<animate')).toBe(false)
+  expect(meterSvg(85, 30, true).includes('<animate attributeName="width"')).toBe(true)
+  expect(meterSvg(30, 30, true).includes('<animate')).toBe(false)
+  expect(meterSvg(0, 0, false).includes('<clipPath id="c"><rect width="0"')).toBe(true)
+  const ring = spinnerSvg('#38bdf8')
+  expect(ring.includes('animateTransform')).toBe(true)
+  expect(ring.includes('dur="1.2s"')).toBe(true)
+  expect(ring.includes('#38bdf8')).toBe(true)
+  // a colour that is not a hex never reaches the markup
+  expect(spinnerSvg('red" onload="x').includes('onload')).toBe(false)
+})

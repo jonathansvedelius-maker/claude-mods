@@ -1,0 +1,1087 @@
+import { atom, read, update } from 'claude-code'
+import type { AgentInfo, EngineInterface, Register } from 'claude-code'
+
+import type { Extra, Schedule, Task, TaskKind, TaskStatus } from '../types'
+import type { Hat, Mood } from './live'
+import { meterSvg, METER_H, METER_W, spinnerSvg, SPIN_SIZE } from './svg'
+
+const PANE = 'taskdeck'
+const TITLE = 'Bakgrundsjobb'
+const CAP = 60
+
+const tasks = atom({ plugin: 'taskdeck', key: 'tasks' } as const, [])
+const announced = atom({ plugin: 'taskdeck', key: 'autoOpened' } as const, false)
+const dismissed = atom({ plugin: 'taskdeck', key: 'dismissed' } as const, [])
+const extra = atom({ plugin: 'taskdeck', key: 'extra' } as const, {})
+const schedules = atom({ plugin: 'taskdeck', key: 'schedules' } as const, [])
+const armed = atom({ plugin: 'taskdeck', key: 'armed' } as const, null)
+const showAll = atom({ plugin: 'taskdeck', key: 'showAll' } as const, false)
+const meters = atom({ plugin: 'taskdeck', key: 'meters' } as const, {})
+
+/** How long after a change a meter still plays its grow animation. */
+const ANIM_MS = 1500
+
+const SCHEDULE_COLOR = '#f472b6'
+
+// ---------------------------------------------------------------- palette
+
+type Look = TaskKind | 'server'
+
+const KIND_COLOR: Record<Look, string> = {
+  agent: '#a78bfa',
+  shell: '#2dd4bf',
+  server: '#38bdf8',
+  monitor: '#fbbf24',
+}
+const STATUS_COLOR: Partial<Record<TaskStatus, string>> = {
+  completed: '#4ade80',
+  failed: '#f87171',
+  killed: '#9ca3af',
+}
+const KIND_LABEL: Record<Look, string> = {
+  agent: 'Agent',
+  shell: 'Shell',
+  server: 'Server',
+  monitor: 'Bevakare',
+}
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  pending: 'startar',
+  running: 'kör',
+  waiting: 'väntar',
+  idle: 'vilar',
+  completed: 'klar',
+  failed: 'misslyckades',
+  killed: 'stoppad',
+}
+const STATUS_GLYPH: Partial<Record<TaskStatus, string>> = {
+  completed: '✓',
+  failed: '✕',
+  killed: '■',
+}
+
+// ---------------------------------------------------------------- helpers
+
+export const isLive = (t: Pick<Task, 'status'>) =>
+  t.status === 'running' || t.status === 'pending' || t.status === 'waiting' || t.status === 'idle'
+
+const lookOf = (t: Task): Look => (t.kind === 'shell' && t.port !== undefined ? 'server' : t.kind)
+
+const colorOf = (t: Task) => (isLive(t) ? KIND_COLOR[lookOf(t)] : STATUS_COLOR[t.status] ?? '#9ca3af')
+
+export const elapsed = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
+
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
+// Terminal control out of a line before it is drawn: CSI and OSC sequences,
+// other escapes, and every control character but tab.
+// The 8-bit forms (C1: \x9b for CSI, \x9d for OSC) are stripped as the
+// 7-bit ones are, sequence and all.
+export const stripAnsi = (s: string) =>
+  s
+    .replace(/(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?/g, '')
+    .replace(/(?:\x1b\[|\x9b)[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[@-_]/g, '')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+
+/** Drops the `cd …&&` / `mkdir -p …&&` / `export …;` set-up a command opens with. */
+export const essence = (command: string) =>
+  command.replace(/^(?:\s*(?:cd|mkdir(?:\s+-p)?|export|source)\s+[^&;|]+(?:&&|;)\s*)+/, '').trim()
+
+const PORT_IN_TEXT = /(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})/
+const LOOKS_LIKE_SERVER = /\b(dev|serve|server|start|preview|http\.server|runserver|up)\b/
+const CLIENT_ONLY = /^\s*(curl|wget|ssh|scp|git|open|psql|mysql|redis-cli)\b/
+
+export const portFromCommand = (command: string): number | undefined => {
+  const cmd = essence(command)
+  if (CLIENT_ONLY.test(cmd)) return undefined
+  const flag = /(?:--port[= ]|\bPORT=)(\d{2,5})\b/.exec(cmd)
+  if (flag) return Number(flag[1])
+  if (/\bhttp\.server\s+(\d{2,5})\b/.test(cmd)) return Number(/\bhttp\.server\s+(\d{2,5})\b/.exec(cmd)?.[1])
+  if (LOOKS_LIKE_SERVER.test(cmd)) {
+    const url = PORT_IN_TEXT.exec(cmd)
+    if (url) return Number(url[1])
+  }
+  if (/\bvite\b(?!\s+build)/.test(cmd)) return 5173
+  if (/\bnext\s+dev\b/.test(cmd)) return 3000
+  if (/\bastro\s+dev\b/.test(cmd)) return 4321
+  if (/\bhttp\.server\b/.test(cmd)) return 8000
+  return undefined
+}
+
+/** A port a server announces in its output ("Local: http://localhost:5173"). */
+export const portFromOutput = (text: string): number | undefined => {
+  for (const line of stripAnsi(text).split(/\r?\n/)) {
+    const words = line.replace(/https?:\/\/\S+|\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0)\S*/g, '')
+    if (!/\b(listen\w*|serving|ready|local|running|started|available)\b/i.test(words)) continue
+    const m = PORT_IN_TEXT.exec(line)
+    if (m) return Number(m[1])
+  }
+  return undefined
+}
+
+// Where Claude Code writes a background task's output, and nowhere else: a
+// path named in a tool's text is read only when it is one of these.
+const TASK_OUTPUT = /^\/(?:private\/)?tmp\/claude-\d+\/[^/]+\/[^/]+\/tasks\/[A-Za-z0-9_-]+\.output$/
+
+export const isTaskOutput = (path: string) => TASK_OUTPUT.test(path) && !path.split('/').includes('..')
+
+export const outputPathFrom = (text: string): string | undefined => {
+  const named = /Output is being written to:?\s*(\S+?)\.?(?:\s|$)/i.exec(text)?.[1] ?? /(\/\S+\.output)\b/.exec(text)?.[1]
+  return named !== undefined && isTaskOutput(named) ? named : undefined
+}
+
+/** Reads `<task-id>` / `<status>` pairs out of a task notification's text. */
+export const notificationsIn = (text: string) => {
+  const found: { id: string; status: string }[] = []
+  const re = /<task-notification>([\s\S]*?)<\/task-notification>/g
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const id = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(m[1] ?? '')?.[1]
+    const status = /<status>\s*([^<\s]+)\s*<\/status>/.exec(m[1] ?? '')?.[1]
+    if (id && status) found.push({ id, status })
+  }
+  return found
+}
+
+export const toStatus = (word: string): TaskStatus =>
+  /fail|error/i.test(word) ? 'failed' : /kill|stop|cancel/i.test(word) ? 'killed' : 'completed'
+
+const AGENT_STATUSES: readonly TaskStatus[] = ['pending', 'running', 'waiting', 'idle', 'completed', 'failed', 'killed']
+
+const textOf = (content: unknown): string => {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map(b => (b && typeof b === 'object' && 'text' in b && typeof b.text === 'string' ? b.text : ''))
+    .join('\n')
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Keeps the list at CAP by dropping the oldest finished tasks; a live one never goes. */
+export const capped = (list: Task[]): Task[] => {
+  let over = list.length - CAP
+  if (over <= 0) return list
+  const drop = new Set<string>()
+  for (const t of [...list].sort((a, b) => (a.endedAt ?? a.startedAt) - (b.endedAt ?? b.startedAt))) {
+    if (over <= 0) break
+    if (!isLive(t)) {
+      drop.add(t.id)
+      over -= 1
+    }
+  }
+  return list.filter(t => !drop.has(t.id))
+}
+
+/** Whether a drawn tree shows anything: an empty Box or nothing is no band. */
+export const hasContent = (el: unknown): boolean => {
+  if (el === null || el === undefined || el === false || el === '') return false
+  if (typeof el === 'string') return el.trim() !== ''
+  if (Array.isArray(el)) return el.some(hasContent)
+  if (typeof el !== 'object') return true
+  const node = el as { type?: string; children?: unknown }
+  if (node.type === 'Box') return hasContent(node.children)
+  return true
+}
+
+// ---------------------------------------------------------------- state work
+
+type $ = EngineInterface
+
+const upsert = async ($: $, id: string, patch: (old: Task | undefined) => Task | undefined) =>
+  update($, tasks, list => {
+    const old = list.find(t => t.id === id)
+    const next = patch(old)
+    if (!next || same(old, next)) return list
+    return capped(old ? list.map(t => (t.id === id ? next : t)) : [...list, next])
+  })
+
+const finish = async ($: $, id: string, status: TaskStatus) => {
+  const now = await $.clock.now()
+  await upsert($, id, old => (old && isLive(old) ? { ...old, status, endedAt: now } : old))
+}
+
+const mergeAgents = async ($: $, agents: AgentInfo[]) => {
+  const now = await $.clock.now()
+  const gone = new Set((await read($, dismissed)) as string[])
+  await update($, tasks, list => {
+    let out = list
+    const seen = new Set<string>()
+    for (const a of agents) {
+      if (gone.has(a.id)) continue
+      seen.add(a.id)
+      const old = out.find(t => t.id === a.id)
+      const status: TaskStatus = AGENT_STATUSES.includes(a.status) ? a.status : 'running'
+      // a stop the deck already recorded is not undone by a list that lags behind
+      if (old && !isLive(old) && isLive({ status })) continue
+      const next: Task = {
+        ...old,
+        id: a.id,
+        kind: 'agent',
+        title: a.description || a.name || a.type,
+        detail: a.type,
+        status,
+        startedAt: old?.startedAt ?? now,
+        endedAt: isLive({ status }) ? undefined : old?.endedAt ?? now,
+      }
+      if (same(old, next)) continue
+      out = old ? out.map(t => (t.id === a.id ? next : t)) : [...out, next]
+    }
+    // an empty answer is no proof every agent ended
+    if (agents.length > 0) {
+      out = out.map(t =>
+        t.kind === 'agent' && isLive(t) && !seen.has(t.id) && !gone.has(t.id)
+          ? { ...t, status: 'completed', endedAt: now }
+          : t,
+      )
+    }
+    return same(out, list) ? list : capped(out)
+  })
+}
+
+const tailShells = async ($: $) => {
+  const list = await read($, tasks)
+  for (const t of list) {
+    if (t.kind === 'agent' || !isLive(t) || !t.outputPath) continue
+    let text: string
+    try {
+      // a link out of the tasks folder is refused as any other path is
+      const { realPath } = await $.fs.stat(t.outputPath, { resolve: true })
+      if (!realPath || !isTaskOutput(realPath)) continue
+      text = await $.fs.read(realPath)
+    } catch {
+      continue
+    }
+    const tail = stripAnsi(text.slice(-8000))
+    const last = tail.split(/\r?\n|\r/).map(l => l.trim()).filter(Boolean).pop()
+    if (last === '[killed]') {
+      await finish($, t.id, 'killed')
+      continue
+    }
+    const lastLine = last === undefined ? undefined : clip(last, 160)
+    const port = t.port ?? portFromOutput(text.slice(0, 20000))
+    if (lastLine !== t.lastLine || port !== t.port) {
+      await upsert($, t.id, old => (old ? { ...old, lastLine, port } : old))
+    }
+  }
+}
+
+const basename = (p: unknown) => String(p ?? '').split('/').filter(Boolean).pop() ?? ''
+
+/** One line on what a tool call does, for an agent's card ("Läser register.tsx"). */
+export const activityOf = (tool: string, input: Record<string, unknown>): string => {
+  const q = (v: unknown) => clip(String(v ?? ''), 40)
+  switch (tool) {
+    case 'Read':
+      return `Läser ${basename(input.file_path)}`
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write':
+    case 'NotebookEdit':
+      return `Ändrar ${basename(input.file_path ?? input.notebook_path)}`
+    case 'Grep':
+      return `Söker "${q(input.pattern)}"`
+    case 'Glob':
+      return `Letar filer ${q(input.pattern)}`
+    case 'Bash':
+      return `Kör ${q(essence(String(input.command ?? '')))}`
+    case 'WebFetch':
+      return `Hämtar ${q(String(input.url ?? '').replace(/^https?:\/\//, ''))}`
+    case 'WebSearch':
+      return `Söker på webben "${q(input.query)}"`
+    case 'Agent':
+    case 'Task':
+      return `Startar underagent ${q(input.description)}`
+    case 'TodoWrite':
+      return 'Uppdaterar sin att-göra-lista'
+    case 'ToolSearch':
+      return 'Laddar verktyg'
+    default:
+      return tool.startsWith('mcp__') ? `MCP ${tool.split('__').slice(1).join(' · ')}` : tool
+  }
+}
+
+/** The first line of an answer worth showing: no headings' marks, no blank lines. */
+export const firstLine = (answer: string) => {
+  const line = answer
+    .split(/\r?\n/)
+    .map(l => l.replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '').trim())
+    .find(l => l.length > 0)
+  return line === undefined ? undefined : clip(line, 200)
+}
+
+/** "claude-sonnet-5-5" → "Sonnet 5.5"; an alias as given, capitalised. */
+export const prettyModel = (id: string) => {
+  const m = /(?:claude-)?(opus|sonnet|haiku|fable)[-_]?(\d+)?(?:[-.](\d+))?/i.exec(id)
+  if (!m) return id
+  const name = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1).toLowerCase()
+  return m[2] ? `${name} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : name
+}
+
+/** Which hat the mascot wears, from the agent's type or the task's kind. */
+export const hatOf = (t: Task): Hat => {
+  if (t.kind === 'monitor') return 'headphones'
+  if (t.kind === 'shell') return t.port !== undefined ? 'chef' : 'hardhat'
+  const type = (t.detail ?? '').toLowerCase()
+  if (/explor/.test(type)) return 'explorer'
+  if (/secur|aikido|vuln/.test(type)) return 'knight'
+  if (/review|audit/.test(type)) return 'detective'
+  if (/test|debug/.test(type)) return 'propeller'
+  if (/plan|analy|architect/.test(type)) return 'tophat'
+  if (/doc|writer|wiki|story/.test(type)) return 'scholar'
+  if (/guide|help/.test(type)) return 'wizard'
+  if (/setup|config|statusline|\bci\b|manage-ci/.test(type)) return 'cap'
+  if (/onboard|init/.test(type)) return 'beanie'
+  if (/teammate|fork/.test(type)) return 'crown'
+  return 'hardhat'
+}
+
+const moodOf = (t: Task): Mood =>
+  t.status === 'running' || t.status === 'pending' ? 'run'
+    : t.status === 'waiting' || t.status === 'idle' ? 'wait'
+      : t.status === 'failed' ? 'fail'
+        : t.status === 'killed' ? 'stop'
+          : 'done'
+
+const tokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`)
+
+const patchExtra = ($: $, id: string, patch: (old: Extra) => Extra) =>
+  update($, extra, all => {
+    const old = all[id] ?? {}
+    const next = patch(old)
+    if (same(old, next)) return all
+    const out = { ...all, [id]: next }
+    const keys = Object.keys(out)
+    // keep the map as bounded as the list
+    if (keys.length > CAP * 2) for (const k of keys.slice(0, keys.length - CAP * 2)) delete out[k]
+    return out
+  })
+
+/** Remembers an agent's context percent and the one before it, so the SVG meter
+ * can grow from the old value for a moment after a change. */
+const noteMeter = ($: $, id: string, pct: number, at: number) =>
+  update($, meters, all => {
+    const old = all[id]
+    if (old?.pct === pct) return all
+    const out = { ...all, [id]: { pct, from: old?.pct ?? 0, at } }
+    const keys = Object.keys(out)
+    if (keys.length > CAP * 2) for (const k of keys.slice(0, keys.length - CAP * 2)) delete out[k]
+    return out
+  })
+
+/** Asks each live server's port for a response: code and time, or none. */
+const checkServers = async ($: $) => {
+  for (const t of await read($, tasks)) {
+    if (!isLive(t) || t.port === undefined) continue
+    const ran = await $.process
+      .run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code} %{time_total}', '--max-time', '2', `http://127.0.0.1:${t.port}/`], {
+        timeoutMs: 4000,
+      })
+      .catch(() => undefined)
+    const [code, secs] = (ran?.stdout ?? '').trim().split(' ')
+    const n = Number(code)
+    const health = { code: n > 0 ? n : null, ms: Math.round(Number(secs ?? 0) * 1000), at: await $.clock.now() }
+    await patchExtra($, t.id, old =>
+      old.health?.code === health.code && Math.abs((old.health?.ms ?? 0) - health.ms) < 50 ? old : { ...old, health },
+    )
+  }
+}
+
+const openPane = ($: $) => $.ui.open({ id: PANE, title: TITLE })
+
+/** Opens the deck, or closes it when it is already up. */
+const togglePane = async ($: $) => {
+  const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
+  return isOpen ? $.ui.close({ id: PANE }) : openPane($)
+}
+
+// ---------------------------------------------------------------- tokens and cost
+// The engine reports tokens, not money: the cost is an estimate from this
+// table, USD per million tokens (input, output, cache read, cache write).
+const PRICES: [RegExp, [number, number, number, number]][] = [
+  [/fable/, [10, 50, 0.25, 12.5]],
+  [/opus-5-5/, [4, 20, 0.2, 5]],
+  [/opus/, [5, 25, 0.5, 6.25]],
+  [/sonnet/, [2, 10, 0.2, 2.5]],
+  [/haiku/, [1, 5, 0.1, 1.25]],
+]
+
+type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
+
+const priceOf = (model: string) => PRICES.find(([re]) => re.test(model.toLowerCase()))?.[1] ?? [4, 20, 0.2, 5]
+
+export const costOf = (model: string, u: Usage) => {
+  const [i, o, r, w] = priceOf(model)
+  return ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o + (u.cache_read_input_tokens || 0) * r + (u.cache_creation_input_tokens || 0) * w) / 1e6
+}
+
+const sumOf = (u: Usage) => (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)
+
+export const windowOf = (model: string) => (/haiku/i.test(model) ? 200_000 : 1_000_000)
+
+// rounded to the cent first, so $9.995 reads $10, not $10.00; the nudge
+// keeps a half cent that floating point stores as 0.4999… rounding up
+export const fmtCost = (usd: number) => {
+  const cents = Math.round(usd * 100 + 1e-6) / 100
+  return cents < 0.01 ? '<$0.01' : cents < 10 ? `$${cents.toFixed(2)}` : `$${Math.round(usd)}`
+}
+
+/** How full a context is, in whole percent, capped at 100. */
+export const ctxPct = (tokens: number, max: number) => (max > 0 ? Math.min(100, Math.round((tokens / max) * 100)) : 0)
+
+/** The context bar's colour: the agent's own until half full, then amber, red from 80. */
+export const ctxTone = (pct: number) => (pct >= 80 ? '#f87171' : pct >= 50 ? '#fbbf24' : '#a78bfa')
+
+// ---------------------------------------------------------------- hooks
+// Every observing hook ends in .catch(next): a failure of the deck's own
+// replays what ran and never changes it.
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'taskdeck',
+      description: 'Visa eller dölj bakgrundsjobben (agenter, shell, servrar, bevakare) i en panel',
+    })
+
+    let beat = 0
+    $.clock.every(1000, async () => {
+      beat += 1
+      try {
+        await mergeAgents($, await $.agent.list())
+      } catch {
+        // the agent list is best effort
+      }
+      if (beat % 3 === 0) await tailShells($)
+      if (beat % 5 === 0) await checkServers($)
+    })
+
+    // Open the deck as the session starts, once: a hot reload fires
+    // session.start again, and a pane the person closed stays closed.
+    if (!(await read($, announced))) {
+      await update($, announced, () => true)
+      void openPane($)
+    }
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'taskdeck' }, async $ => {
+    const wasOpen = (await $.ui.panes()).some(p => p.id === PANE)
+    await togglePane($)
+    return { text: wasOpen ? 'Panelen för bakgrundsjobb är stängd.' : 'Panelen för bakgrundsjobb är öppen.' }
+  })
+
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const ran = await next(e)
+    if ('deny' in ran && ran.deny) return ran
+    const id = (ran.result as { backgroundTaskId?: string } | undefined)?.backgroundTaskId
+    if (id) {
+      const command = String((e as { command?: string }).command ?? '')
+      const description = (e as { description?: string }).description
+      const now = await $.clock.now()
+      await upsert($, id, old => ({
+        ...old,
+        id,
+        kind: 'shell',
+        title: description || clip(essence(command), 60),
+        detail: clip(essence(command), 200),
+        status: 'running',
+        startedAt: old?.startedAt ?? now,
+        endedAt: undefined,
+        port: old?.port ?? portFromCommand(command),
+        outputPath: outputPathFrom(ran.text ?? '') ?? old?.outputPath,
+      }))
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'Monitor' }, async ($, e, next) => {
+    const ran = await next(e)
+    if ('deny' in ran && ran.deny) return ran
+    const id = (ran.result as { taskId?: string } | undefined)?.taskId
+    if (id) {
+      const input = e as { description?: string; command?: string; ws?: { url: string } }
+      const now = await $.clock.now()
+      await upsert($, id, old => ({
+        ...old,
+        id,
+        kind: 'monitor',
+        title: input.description || 'Bevakare',
+        detail: input.command ? clip(essence(input.command), 200) : input.ws?.url,
+        status: 'running',
+        startedAt: old?.startedAt ?? now,
+        endedAt: undefined,
+        outputPath: outputPathFrom(ran.text ?? '') ?? old?.outputPath,
+      }))
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'TaskStop' }, async ($, e, next) => {
+    const ran = await next(e)
+    const input = e as { task_id?: string; shell_id?: string }
+    const id = input.task_id ?? input.shell_id
+    if (id && !ran.isError && !('deny' in ran && ran.deny)) await finish($, id, 'killed')
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  // A background task's notification ends its card.
+  on('session.append', async ($, e, next) => {
+    const stored = await next(e)
+    if (e.message.role === 'user') {
+      for (const n of notificationsIn(textOf(e.message.content))) {
+        await finish($, n.id, toStatus(n.status))
+      }
+    }
+    return stored
+  }).catch(($, e, next) => next(e))
+
+  // Which model an agent runs on, as the engine resolved it at the spawn.
+  on('agent.spawn', async ($, e, next) => {
+    const r = await next(e)
+    if (r.agentId) {
+      const id = r.agentId
+      await patchExtra($, id, old => ({ ...old, model: r.model || old.model }))
+      // the card appears at the spawn, not a poll later
+      const now = await $.clock.now()
+      await upsert($, id, old => old ?? {
+        id,
+        kind: 'agent',
+        title: e.description || e.subagentType,
+        detail: e.subagentType,
+        status: 'running',
+        startedAt: now,
+      })
+    }
+    return r
+  }).catch(($, e, next) => next(e))
+
+  // Each model request of an agent's loop says its model and effort; written
+  // only when they change, so a long run costs one write.
+  const lastStep = new Map<string, string>()
+  on('turn.step', async function* ($, e, next) {
+    const id = e.agentId
+    if (id) {
+      const effort = e.effort === undefined ? undefined : String(e.effort)
+      const key = `${e.model}|${effort ?? ''}`
+      if (lastStep.get(id) !== key) {
+        lastStep.set(id, key)
+        await patchExtra($, id, old => ({ ...old, model: e.model, effort }))
+      }
+    }
+    const result = yield* next(e)
+    // what the request cost and how full it left the context
+    const u = id ? result.usage : null
+    if (id && u) {
+      const model = u.model || e.model
+      await patchExtra($, id, old => ({
+        ...old,
+        steps: (old.steps ?? 0) + 1,
+        ctxTokens: sumOf(u),
+        ctxMax: windowOf(model),
+        tokens: (old.tokens ?? 0) + sumOf(u),
+        costUsd: (old.costUsd ?? 0) + costOf(model, u),
+      }))
+      await noteMeter($, id, ctxPct(sumOf(u), windowOf(model)), await $.clock.now())
+    }
+    return result
+  })
+
+  // What each agent is doing right now: every tool call inside its loop.
+  on('tool.call', async ($, e, next) => {
+    const agentId = (e as { agentId?: string }).agentId
+    if (agentId) {
+      const line = activityOf(String(e.tool), e as unknown as Record<string, unknown>)
+      await patchExtra($, agentId, old => ({ ...old, activity: line, tools: (old.tools ?? 0) + 1 }))
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // An agent's run ends with its answer and what it cost.
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId) {
+      const u = e.usage
+      const used = u ? u.input_tokens + u.output_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) : undefined
+      await patchExtra($, e.agentId, old => ({
+        ...old,
+        answer: firstLine(e.answer) ?? old.answer,
+        // a run whose steps went unseen still gets the turn's own sum
+        ...(!old.steps && u ? { tokens: used, costUsd: costOf(u.model || old.model || '', u) } : {}),
+        model: u?.model ?? old.model,
+      }))
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'ScheduleWakeup' }, async ($, e, next) => {
+    const ran = await next(e)
+    if ('deny' in ran && ran.deny) return ran
+    const r = ran.result as { scheduledFor?: number; stopped?: boolean } | undefined
+    if (r?.stopped || e.stop) {
+      await update($, schedules, l => l.filter(s => s.id !== 'wakeup'))
+    } else if (r?.scheduledFor) {
+      const wake: Schedule = { id: 'wakeup', label: clip(e.reason || e.prompt || 'Väckning', 80), recurring: false, nextAt: r.scheduledFor }
+      await update($, schedules, l => [...l.filter(s => s.id !== 'wakeup'), wake])
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'CronCreate' }, async ($, e, next) => {
+    const ran = await next(e)
+    if ('deny' in ran && ran.deny) return ran
+    const r = ran.result as { id?: string; humanSchedule?: string; recurring?: boolean } | undefined
+    if (r?.id) {
+      const job: Schedule = { id: r.id, label: clip(e.prompt, 80), when: r.humanSchedule ?? e.cron, recurring: r.recurring ?? e.recurring ?? true }
+      await update($, schedules, l => [...l.filter(s => s.id !== job.id), job].slice(-20))
+    }
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'CronDelete' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (!ran.isError && !('deny' in ran && ran.deny)) await update($, schedules, l => l.filter(s => s.id !== e.id))
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  // At each stop the engine lists what is still in flight and what is
+  // scheduled: anything else ended, or already fired.
+  on('classic.Stop', async ($, e, next) => {
+    const inFlight = e.background_tasks ?? []
+    const ids = new Set(inFlight.map(t => t.id))
+    for (const t of await read($, tasks)) {
+      if (t.kind !== 'agent' && isLive(t) && !ids.has(t.id)) await finish($, t.id, 'completed')
+    }
+    if (e.session_crons) {
+      const crons = e.session_crons
+      const now = await $.clock.now()
+      await update($, schedules, l => {
+        const known = new Map(l.map(s => [s.id, s]))
+        const out: Schedule[] = crons.map(c => known.get(c.id) ?? { id: c.id, label: clip(c.prompt, 80), when: c.schedule, recurring: c.recurring })
+        // a pending dynamic-loop wakeup is listed under an id of its own
+        const wake = known.get('wakeup')
+        if (wake && (wake.nextAt ?? 0) > now && !crons.some(c => !c.recurring)) out.push(wake)
+        if (wake && (wake.nextAt ?? 0) > now && crons.some(c => !c.recurring)) {
+          const i = out.findIndex(s => !s.recurring && s.nextAt === undefined)
+          if (i >= 0) out[i] = { ...out[i]!, nextAt: wake.nextAt, label: wake.label }
+        }
+        return same(out, l) ? l : out
+      })
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // ---------------------------------------------------------------- the pane
+  // Only native elements: no frame reloads, so nothing flickers. What moves
+  // (spinners, durations, the timeline) ticks inside its own Client.
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const list = (await read($, tasks)) as Task[]
+    const now = await $.clock.now()
+    const offset = now - Date.now()
+    const live = list.filter(isLive).sort((a, b) => b.startedAt - a.startedAt)
+    const done = list.filter(t => !isLive(t)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    const more = (await read($, extra)) as Record<string, Extra>
+    const planned = (await read($, schedules)) as Schedule[]
+    const isArmed = (await read($, armed)) as string | null
+    const isAll = (await read($, showAll)) as boolean
+    const seen = (await read($, meters)) as Record<string, { pct: number; from: number; at: number }>
+
+    // Width classes: narrow drops the mascots and the timeline and packs each
+    // card tight; wide sets cards two abreast.
+    const cols = e.props.bodyColumns ?? e.viewport?.columns ?? 60
+    const isNarrow = cols < 52
+    // the mascot is six cells by two rows: it stays in all but the tightest dock
+    const hasMascot = cols >= 30
+    const isWide = cols >= 100
+
+    const table = $.ui.resolve(e)
+    const { Box, Text, Button } = table
+    const Client = 'Client' in table ? table.Client : undefined
+    const Link = 'Link' in table ? table.Link : undefined
+    const Svg = e.surface !== 'terminal' && 'Svg' in table ? table.Svg : undefined
+
+    // Stoppa and Rensa ask once more: the first press arms the button for a
+    // few seconds, the second acts.
+    const arm = async (key: string) => {
+      await update($, armed, () => key)
+      $.clock.after(4000, () => void update($, armed, k => (k === key ? null : k)))
+    }
+
+    // The card is marked here, not left to the TaskStop hook or a later
+    // notification: a press must show its effect at once.
+    const stop = (t: Task) => async () => {
+      if (isArmed !== `stop-${t.id}`) return arm(`stop-${t.id}`)
+      await update($, armed, () => null)
+      try {
+        const ran = await $.tool.call({ tool: 'TaskStop', task_id: t.id })
+        if ('deny' in ran && ran.deny) {
+          $.ui.toast(`Stoppet nekades: ${ran.deny}`)
+          return
+        }
+        if (ran.isError && !/no task found|not running|already/i.test(ran.text ?? '')) {
+          $.ui.toast(`Kunde inte stoppa ${t.title}: ${ran.text ?? 'okänt fel'}`)
+          return
+        }
+        await finish($, t.id, 'killed')
+      } catch {
+        $.ui.toast(`Kunde inte stoppa ${t.title}`)
+      }
+    }
+    const clear = async () => {
+      if (isArmed !== 'clear') return arm('clear')
+      await Promise.all([
+        update($, armed, () => null),
+        update($, dismissed, ids => [...ids, ...done.map(t => t.id)].slice(-500)),
+        update($, tasks, l => l.filter(isLive)),
+        update($, showAll, () => false),
+      ])
+      $.ui.toast(`Rensade ${done.length} klara jobb`)
+    }
+
+    const spinner = (t: Task) =>
+      Client
+        ? <Client key={`spin-${t.id}`} module="./live.tsx" props={{ part: 'spin', color: colorOf(t), offset }} />
+        : <Text color={colorOf(t)}>●</Text>
+    const clock = (t: Task) =>
+      Client
+        ? <Client key={`time-${t.id}`} module="./live.tsx" props={{ part: 'time', startedAt: t.startedAt, offset }} />
+        : <Text dimColor>{elapsed(now - t.startedAt)}</Text>
+
+    const count = (k: Look, all = false) => (all ? list : live).filter(t => lookOf(t) === k).length
+    const stat = (k: Look, one: string, many: string) => {
+      const n = count(k)
+      return (
+        <Box flexDirection="row">
+          <Text color={n > 0 ? KIND_COLOR[k] : 'subtle'} bold={n > 0}>{n > 0 ? '●' : '○'} {n} </Text>
+          <Text dimColor>{n === 1 ? one : many}</Text>
+        </Box>
+      )
+    }
+
+    const mascot = (t: Task) =>
+      Client && hasMascot
+        ? <Client key={`mascot-${t.id}`} module="./live.tsx" props={{ part: 'mascot', hat: hatOf(t), mood: moodOf(t), offset, isTerminal: e.surface === 'terminal' }} width={6} />
+        : undefined
+
+    const brainOf = (t: Task) => {
+      const x = more[t.id]
+      if (t.kind !== 'agent' || (!x?.model && !x?.effort)) return undefined
+      return `${x.model ? prettyModel(x.model) : 'ärvd modell'}${x.effort ? ` · ${x.effort}` : ''}`
+    }
+
+    /** Context fill as a small bar, and the run's estimated cost. */
+    const meter = (t: Task) => {
+      const x = more[t.id]
+      if (t.kind !== 'agent' || !x?.ctxMax) return undefined
+      const pct = ctxPct(x.ctxTokens ?? 0, x.ctxMax)
+      const tone = ctxTone(pct)
+      // Svg surfaces: a gradient bar that grows from the old value for a
+      // moment after the value changed. The terminal keeps its Box bar.
+      const m = seen[t.id]
+      const isMoving = m !== undefined && m.pct === pct && now - m.at < ANIM_MS
+      const bar = Svg
+        ? <Svg source={meterSvg(pct, isMoving ? m.from : pct, isMoving)} alt={`Kontext ${pct}% använd`} width={METER_W} height={METER_H} isInteractive />
+        : (
+          <Box width={10} height={1} flexShrink={0} flexDirection="row" backgroundColor="#3f3f46">
+            {pct > 0 && <Box width={`${Math.max(10, pct)}%`} height={1} backgroundColor={tone} />}
+          </Box>
+        )
+      return (
+        <Box flexDirection="row" gap={1} overflow="hidden" {...(Svg ? { alignItems: 'center' as const } : {})}>
+          <Text dimColor>ctx</Text>
+          {bar}
+          <Text dimColor>{pct}%</Text>
+          {x.costUsd !== undefined && <Text dimColor>· ≈{fmtCost(x.costUsd)}</Text>}
+        </Box>
+      )
+    }
+
+    const health = (t: Task) => {
+      const h = more[t.id]?.health
+      if (t.port === undefined || !h) return undefined
+      return h.code !== null
+        ? <Text color={h.code < 500 ? 'success' : 'warning'}>● svarar {h.code} · {h.ms} ms</Text>
+        : <Text color="error">○ svarar inte på :{t.port}</Text>
+    }
+
+    const card = (t: Task) => {
+      const k = lookOf(t)
+      const x = more[t.id]
+      const kind = t.kind === 'agent' && t.detail ? t.detail : KIND_LABEL[k]
+      const brain = brainOf(t)
+      const stopKey = `stop-${t.id}`
+      return (
+        <Box key={`card-${t.id}`} flexDirection="row" gap={1} borderStyle="round" borderColor={KIND_COLOR[k]} paddingX={1} flexGrow={1} overflow="hidden">
+          {mascot(t)}
+          {/* minWidth 0 lets the column shrink below its text, so the lines cut instead of spilling */}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+            <Box flexDirection="row" gap={1}>
+              {!hasMascot && spinner(t)}
+              <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+                <Text bold wrap="truncate-end">{t.title}</Text>
+              </Box>
+              {clock(t)}
+              <Button key={stopKey} label={isArmed === stopKey ? 'Säker?' : 'Stoppa'} variant={isArmed === stopKey ? 'primary' : undefined} plain dimColor={isArmed !== stopKey} onPress={stop(t)} />
+            </Box>
+            {/* one line of facts: kind · status · model · effort */}
+            <Box flexDirection="row" flexWrap="wrap" columnGap={1} overflow="hidden">
+              <Text color={KIND_COLOR[k]}>{kind}</Text>
+              <Text dimColor>· {STATUS_LABEL[t.status]}</Text>
+              {brain !== undefined && <Text color={KIND_COLOR.agent}>· {brain}</Text>}
+              {t.port !== undefined && (Link
+                ? <Link href={`http://localhost:${t.port}`} label={`localhost:${t.port} ↗`} />
+                : <Text color={KIND_COLOR.server}>:{t.port}</Text>)}
+            </Box>
+            {t.kind === 'agent' && (
+              <Box flexDirection="row" gap={1}>
+                <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+                  <Text color={x?.activity ? undefined : 'subtle'} dimColor wrap="truncate-end">
+                    › {x?.activity ?? 'tänker…'}
+                  </Text>
+                </Box>
+                {(x?.tools ?? 0) > 0 && <Text dimColor>{x?.tools} verktyg</Text>}
+              </Box>
+            )}
+            {meter(t)}
+            {health(t)}
+            {t.lastLine !== undefined && (
+              <Box overflow="hidden" minWidth={0}>
+                <Text dimColor wrap="truncate-end">› {t.lastLine}</Text>
+              </Box>
+            )}
+            {t.detail !== undefined && t.detail !== t.title && t.kind !== 'agent' && (
+              // a hover needs a pointer and room: a narrow dock always shows the command
+              isNarrow
+                ? (
+                  <Box overflow="hidden" minWidth={0}>
+                    <Text color="subtle" wrap="truncate-end">$ {t.detail}</Text>
+                  </Box>
+                )
+                : (
+                  <Box display="none" hover={{ display: 'flex' }} overflow="hidden" minWidth={0}>
+                    <Text dimColor wrap="truncate-end">$ {t.detail}</Text>
+                  </Box>
+                )
+            )}
+          </Box>
+        </Box>
+      )
+    }
+
+    /** Cards one per row, or two abreast in a wide dock. */
+    const cards = (list: Task[]) => {
+      if (!isWide) return list.map(card)
+      const rows: Task[][] = []
+      for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2))
+      return rows.map(pair => (
+        <Box key={`pair-${pair[0]!.id}`} flexDirection="row" gap={1}>
+          {pair.map(t => (
+            <Box key={`cell-${t.id}`} width="50%" flexDirection="column">
+              {card(t)}
+            </Box>
+          ))}
+        </Box>
+      ))
+    }
+
+    const row = (t: Task) => {
+      const x = more[t.id]
+      const ran = elapsed((t.endedAt ?? now) - t.startedAt)
+      const facts = [
+        x?.tools ? `${x.tools} verktyg` : undefined,
+        x?.tokens ? `${tokens(x.tokens)} tok` : undefined,
+        x?.costUsd ? `≈${fmtCost(x.costUsd)}` : undefined,
+        x?.model ? prettyModel(x.model) + (x.effort ? ` ${x.effort}` : '') : undefined,
+      ].filter(Boolean)
+      return (
+        <Box key={`done-${t.id}`} flexDirection="column">
+          <Box flexDirection="row" gap={1}>
+            <Text color={colorOf(t)}>{STATUS_GLYPH[t.status] ?? '•'}</Text>
+            <Box flexGrow={1} flexShrink={1}>
+              <Text dimColor wrap="truncate-end">{t.title}</Text>
+            </Box>
+            <Text dimColor>{isNarrow ? ran : [ran, ...facts].join(' · ')}</Text>
+          </Box>
+          {isNarrow && facts.length > 0 && (
+            <Box paddingLeft={2}>
+              <Text color="subtle" wrap="truncate-end">{facts.join(' · ')}</Text>
+            </Box>
+          )}
+          {x?.answer !== undefined && (
+            <Box paddingLeft={2}>
+              <Text color="subtle" wrap="truncate-end">“{x.answer}”</Text>
+            </Box>
+          )}
+        </Box>
+      )
+    }
+
+    const plan = (s: Schedule) => (
+      <Box key={`plan-${s.id}`} flexDirection="row" gap={1}>
+        <Text color={SCHEDULE_COLOR}>{s.recurring ? '↻' : '⏰'}</Text>
+        <Box flexGrow={1} flexShrink={1}>
+          <Text wrap="truncate-end">{s.label}</Text>
+        </Box>
+        {s.when !== undefined && !isNarrow && <Text dimColor>{clip(s.when, 24)}</Text>}
+        {s.nextAt !== undefined && (Client
+          ? <Client key={`count-${s.id}`} module="./live.tsx" props={{ part: 'countdown', at: s.nextAt, offset }} />
+          : <Text color={SCHEDULE_COLOR}>om {elapsed(s.nextAt - now)}</Text>)}
+      </Box>
+    )
+
+    const lanes = [...live, ...done.slice(0, Math.max(0, 6 - live.length))]
+      .slice(0, 6)
+      .sort((a, b) => a.startedAt - b.startedAt)
+      .map(t => ({ label: t.title, color: colorOf(t), start: t.startedAt, end: isLive(t) ? null : t.endedAt ?? now }))
+
+    const shown = isAll ? done.slice(0, 30) : done.slice(0, 5)
+
+    // what this session's agents came to: estimated cost, tokens, time
+    const runs = list.filter(t => t.kind === 'agent')
+    const totalCost = runs.reduce((n, t) => n + (more[t.id]?.costUsd ?? 0), 0)
+    const totalTokens = runs.reduce((n, t) => n + (more[t.id]?.tokens ?? 0), 0)
+    const span = runs.length ? Math.max(...runs.map(t => t.endedAt ?? now)) - Math.min(...runs.map(t => t.startedAt)) : 0
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+          {stat('agent', 'agent', 'agenter')}
+          {stat('server', 'server', 'servrar')}
+          {count('shell', true) > 0 && stat('shell', 'shell', 'shell')}
+          {count('monitor', true) > 0 && stat('monitor', 'bevakare', 'bevakare')}
+          {planned.length > 0 && (
+            <Box flexDirection="row">
+              <Text color={SCHEDULE_COLOR} bold>⏰ {planned.length} </Text>
+              <Text dimColor>schemalagt</Text>
+            </Box>
+          )}
+        </Box>
+
+        {totalTokens > 0 && (
+          <Text dimColor>
+            ≈{fmtCost(totalCost)} · {tokens(totalTokens)} tok · {elapsed(span)} för {runs.length} {runs.length === 1 ? 'agent' : 'agenter'}
+          </Text>
+        )}
+
+        {list.length === 0 && planned.length === 0 && <Text dimColor>Inget körs i bakgrunden. Starta en agent eller en server så syns den här.</Text>}
+
+        {live.length > 0 && (
+          <Box flexDirection="column">
+            <Text dimColor bold>AKTIVA · {live.length}</Text>
+            {cards(live)}
+          </Box>
+        )}
+
+        {planned.length > 0 && (
+          <Box flexDirection="column">
+            <Text dimColor bold>SCHEMALAGT · {planned.length}</Text>
+            {planned.map(plan)}
+          </Box>
+        )}
+
+        {/* the timeline after the cards, and only where there is room for it */}
+        {Client && !isNarrow && lanes.length > 0 && (
+          <Box flexDirection="column">
+            <Text dimColor bold>TIDSLINJE</Text>
+            <Client key="timeline" module="./live.tsx" props={{ part: 'timeline', lanes, offset }} width="100%" />
+          </Box>
+        )}
+
+        {done.length > 0 && (
+          <Box flexDirection="column">
+            <Box flexDirection="row" justifyContent="space-between">
+              <Text dimColor bold>KLARA · {done.length}</Text>
+              <Button key="clear" label={isArmed === 'clear' ? `Säker? Rensa ${done.length}` : 'Rensa'} variant={isArmed === 'clear' ? 'primary' : undefined} plain dimColor={isArmed !== 'clear'} onPress={clear} />
+            </Box>
+            {shown.map(row)}
+            {done.length > 5 && (
+              <Button key="more" label={isAll ? 'Visa färre' : `Visa ${Math.min(done.length, 30) - 5} till`} plain dimColor onPress={() => update($, showAll, v => !v)} />
+            )}
+          </Box>
+        )}
+      </Box>
+    )
+  })
+
+  // ---------------------------------------------------------------- the band
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey) return next(e)
+    // Stacked under whatever another mod draws here (a status row, a row of
+    // buttons), so neither hides the other.
+    const below = await next(e)
+    const live = ((await read($, tasks)) as Task[]).filter(isLive)
+
+    const table = $.ui.resolve(e)
+    const { Box, Text, Button } = table
+
+    // Nothing running: a quiet button that opens the deck stays, so the panel
+    // never takes typing /taskdeck. It sits at the trailing edge, level with the
+    // band's first row, rather than on a line of its own where the native
+    // button's inset knocks it out of line with the text above.
+    if (live.length === 0) {
+      const quiet = <Button key="open" label="Bakgrundsjobb" plain dimColor onPress={() => void togglePane($)} />
+      return hasContent(below) ? (
+        // nowrap + a shrinkable left column: a desktop row wraps by default,
+        // which would drop the button onto a line of its own.
+        <Box flexDirection="row" flexWrap="nowrap" justifyContent="space-between" alignItems="flex-start" gap={2}>
+          {/* No minWidth here: the engine refuses another mod's row under a Box with it. */}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+            {below}
+          </Box>
+          <Box flexShrink={0}>{quiet}</Box>
+        </Box>
+      ) : (
+        <Box flexDirection="row" justifyContent="flex-end">
+          {quiet}
+        </Box>
+      )
+    }
+    const Client = 'Client' in table ? table.Client : undefined
+    const Svg = e.surface !== 'terminal' && 'Svg' in table ? table.Svg : undefined
+    const offset = (await $.clock.now()) - Date.now()
+    const isNarrow = (e.props.bodyColumns ?? 80) < 50
+
+    const parts = (
+      [
+        ['agent', 'agent', 'agenter'],
+        ['server', 'server', 'servrar'],
+        ['shell', 'shell', 'shell'],
+        ['monitor', 'bevakare', 'bevakare'],
+      ] as const
+    )
+      .map(([k, one, many]) => [k, live.filter(t => lookOf(t) === k).length, one, many] as const)
+      .filter(([, n]) => n > 0)
+    const ports = live.filter(t => t.port !== undefined).map(t => `:${t.port}`)
+    const lead = live[0]
+
+    const row = (
+      <Box flexDirection="row" gap={1} {...(Svg ? { alignItems: 'center' as const } : {})}>
+        {Svg && lead
+          ? <Svg source={spinnerSvg(colorOf(lead))} alt="Bakgrundsjobb kör" width={SPIN_SIZE} height={SPIN_SIZE} isInteractive />
+          : Client && lead
+          ? <Client key="band-spin" module="./live.tsx" props={{ part: 'spin', color: colorOf(lead), offset }} />
+          : <Text color={lead ? colorOf(lead) : 'subtle'}>●</Text>}
+        {isNarrow
+          ? <Text>{live.length} {live.length === 1 ? 'jobb' : 'jobb'} igång</Text>
+          : parts.map(([k, n, one, many]) => (
+              <Text color={KIND_COLOR[k]}>{n} {n === 1 ? one : many}</Text>
+            ))}
+        {!isNarrow && ports.length > 0 && <Text dimColor>{ports.join(' ')}</Text>}
+        <Button key="open" label="Visa" plain onPress={() => void togglePane($)} />
+      </Box>
+    )
+
+    return hasContent(below) ? (
+      <Box flexDirection="column">
+        {below}
+        {row}
+      </Box>
+    ) : row
+  })
+}
