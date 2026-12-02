@@ -1,0 +1,47 @@
+{
+  "name": "env-preflight",
+  "version": "1.0.0",
+  "description": "VPN, login and last-deploy status for your environments in the band above the prompt; stops calls to an unreachable environment before they run",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "environments": {
+      "type": "string",
+      "multiple": true,
+      "title": "Environments",
+      "description": "One per entry: <name> <probe URL> [<CD workflow .yml>] [public], for example 'Staging https://staging.example.com/ deploy-staging.yml'. The probe URL is checked for reachability; a call to its host or its last path segment counts as a call to that environment. 'public' means it needs no VPN. Empty: the mod checks nothing.",
+      "default": []
+    },
+    "githubRepo": {
+      "type": "string",
+      "title": "GitHub repository",
+      "description": "owner/name whose workflow runs give each environment's last deploy (gh run list --repo). Empty turns deploy status off.",
+      "default": ""
+    },
+    "playwrightEnv": {
+      "type": "string",
+      "title": "Playwright default environment",
+      "description": "The environment a `playwright test` run with no URL inline goes to, by its name above. Empty: such a run is not checked.",
+      "default": ""
+    },
+    "loginPattern": {
+      "type": "string",
+      "title": "Login page pattern",
+      "description": "A regular expression for a login page's URL; a browser landing on one marks that environment logged out.",
+      "default": "Login\\.aspx|/login(\\?|$)"
+    },
+    "probeSeconds": {
+      "type": "number",
+      "title": "Check reachability every (seconds)",
+      "description": "How often every environment is probed.",
+      "default": 60,
+      "min": 15
+    },
+    "deployMinutes": {
+      "type": "number",
+      "title": "Check deploys every (minutes)",
+      "description": "How often the last CD run of each environment is read.",
+      "default": 10,
+      "min": 1
+    }
+  }
+}

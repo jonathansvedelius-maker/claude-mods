@@ -18,7 +18,7 @@
 ║                     ██║ ╚═╝ ██║╚██████╔╝██████╔╝███████║                     ║
 ║                     ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝                     ║
 ║                                                                              ║
-║    ·:·:·:·  T H R E E   M O D S   F O R   C L A U D E   C O D E  ·:·:·:·     ║
+║     ·:·:·:·  F O U R   M O D S   F O R   C L A U D E   C O D E  ·:·:·:·      ║
 ║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
@@ -28,7 +28,7 @@
 ║ SUPPLIER     ...: jonathansvedelius-maker  [ one-man group, one-man QA ]     ║
 ║ PLATFORM     ...: Claude Code (desktop app / CLI)  -  Mac + Windows          ║
 ║ LANGUAGE     ...: TypeScript + TSX, a little hand-rolled SVG                 ║
-║ FORMAT       ...: 3 x mod, one marketplace                                   ║
+║ FORMAT       ...: 4 x mod, one marketplace                                   ║
 ║ LICENSE      ...: MIT  -  copy it, fork it, mod it                           ║
 ║ PROTECTION   ...: none. no network calls home, tests included                ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -47,6 +47,11 @@
 ║      Live, animated deck of background work: subagents, shells,              ║
 ║      dev servers, monitors. Context and cost per agent, server               ║
 ║      heartbeats, a timeline. Clawd wears hats.                               ║
+║                                                                              ║
+║ [04] ENV-PREFLIGHT  .......................... v1.0.0                        ║
+║      Lights above the prompt for your own environments: reachable,           ║
+║      VPN on, still logged in, last deploy. Stops a call to an                ║
+║      unreachable environment before it runs. Bring your own envs.            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ INSTALL NOTES █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -57,6 +62,7 @@
 ║    claude plugin install aurora-backdrop@claude-mods                         ║
 ║    claude plugin install session-line@claude-mods                            ║
 ║    claude plugin install taskdeck@claude-mods                                ║
+║    claude plugin install env-preflight@claude-mods                           ║
 ║                                                                              ║
 ║ Restart Claude Code, or open a new session.                                  ║
 ║                                                                              ║
@@ -76,6 +82,7 @@
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
 ║ Last run:  aurora-backdrop 24/24  -  session-line 5/5  -  taskdeck 29/29     ║
+║            env-preflight 15/15                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -83,12 +90,13 @@
 ║   |-- .claude-plugin/     marketplace.json                                   ║
 ║   |-- aurora-backdrop/   hooks/  tests/  README.md     <- the mood lighting  ║
 ║   |-- session-line/      hooks/  tests/  README.md     <- the gauge          ║
-║   `-- taskdeck/          hooks/  tests/  README.md     <- the cockpit        ║
+║   |-- taskdeck/          hooks/  tests/  README.md     <- the cockpit        ║
+║   `-- env-preflight/     hooks/  tests/  README.md     <- the checklist      ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                               ░▒▓█ NOTES █▓▒░                                ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ * Nothing phones home. taskdeck pings only your own local dev servers        ║
-║   (127.0.0.1) and reads the output files Claude Code writes itself.          ║
+║   (127.0.0.1); env-preflight probes only the URLs you give it.               ║
 ║ * taskdeck reads shell output from Claude Code's task folder under /tmp,     ║
 ║   so the "last line" shows on Mac and Linux. The rest works on Windows.      ║
 ║ * Costs in taskdeck are estimates from tokens, not your bill.                ║
@@ -104,6 +112,6 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · [MIT](LICENSE)
+**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · [MIT](LICENSE)
 
 </div>
