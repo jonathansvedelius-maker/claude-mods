@@ -282,6 +282,30 @@ test('the band keeps a quiet open button when nothing runs, and hides behind a s
   expect(await survey.find({ type: 'Button', key: 'open' })).toBe(undefined)
 })
 
+test('a pane opened unasked that waits undrawn opens on the first press, not closes', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  const did: string[] = []
+  let isPlaced = false
+  on('ui.panes', () => ({ value: [{ id: 'taskdeck', title: 'Background jobs', isShown: false, isFocused: false, isPlaced }] }))
+  on('ui.open', () => {
+    did.push('open')
+    isPlaced = true
+    return { value: { isPlaced: true } }
+  })
+  on('ui.close', () => {
+    did.push('close')
+    isPlaced = false
+    return { value: undefined }
+  })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...BAND })
+  // open in the engine's record but undrawn: the press places it
+  await ui.press({ key: 'open' })
+  expect(did).toEqual(['open'])
+  // drawn now: the next press closes it
+  await ui.press({ key: 'open' })
+  expect(did).toEqual(['open', 'close'])
+})
+
 test('the cap drops the oldest finished first and never a live one', async () => {
   const t = (i: number, live: boolean) => ({ id: `t${i}`, kind: 'shell', title: 't', status: live ? 'running' : 'completed', startedAt: i, endedAt: live ? undefined : i + 1 }) as const
   const mixed = capped([t(0, false), t(1, false), ...Array.from({ length: 60 }, (_, i) => t(i + 2, true))])

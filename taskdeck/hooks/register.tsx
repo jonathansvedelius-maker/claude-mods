@@ -417,11 +417,13 @@ const checkServers = async ($: $) => {
 
 const openPane = ($: $) => $.ui.open({ id: PANE, title: TITLE })
 
-/** Opens the deck, or closes it when it is already up. */
-const togglePane = async ($: $) => {
-  const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
-  return isOpen ? $.ui.close({ id: PANE }) : openPane($)
-}
+/** Whether the deck is drawn now. A pane opened unasked at the start can be
+ * open but waiting undrawn (`isPlaced` false): that one counts as closed. */
+const isPaneUp = async ($: $) => (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
+
+/** Opens the deck, or closes it when it is already drawn. An open that waits
+ * undrawn is opened again: the person's press places it. */
+const togglePane = async ($: $) => ((await isPaneUp($)) ? $.ui.close({ id: PANE }) : openPane($))
 
 // ---------------------------------------------------------------- tokens and cost
 // The engine reports tokens, not money: the cost is an estimate from this
@@ -494,7 +496,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'taskdeck' }, async $ => {
-    const wasOpen = (await $.ui.panes()).some(p => p.id === PANE)
+    const wasOpen = await isPaneUp($)
     await togglePane($)
     return { text: wasOpen ? 'Background jobs pane closed.' : 'Background jobs pane open.' }
   })
