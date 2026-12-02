@@ -1,32 +1,109 @@
-# claude-mods
+<div align="center">
 
-Three mods for [Claude Code](https://claude.com/claude-code). They work in the desktop app and in the terminal, on Mac and Windows.
-
-| Mod | What it does |
-| --- | --- |
-| [aurora-backdrop](aurora-backdrop) | A slow, moving scene behind the conversation, with a matching colour theme in light and dark. Fourteen scenes, switched with `/backdrop`. In the terminal it becomes an animated band above the prompt. |
-| [session-line](session-line) | One line above the prompt: how full the context window is, and a progress bar for the session's task list. |
-| [taskdeck](taskdeck) | A live pane of background work: subagents, background shells, dev servers and monitors, animated, with a small mascot per job. |
-
-## Install
-
-Add this repository as a marketplace, then install the mods you want:
-
-```bash
-claude plugin marketplace add jonathansvedelius-maker/claude-mods
-claude plugin install aurora-backdrop@claude-mods
-claude plugin install session-line@claude-mods
-claude plugin install taskdeck@claude-mods
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
+║                                                                              ║
+║               ██████╗██╗      █████╗ ██╗   ██╗██████╗ ███████╗               ║
+║              ██╔════╝██║     ██╔══██╗██║   ██║██╔══██╗██╔════╝               ║
+║              ██║     ██║     ███████║██║   ██║██║  ██║█████╗                 ║
+║              ██║     ██║     ██╔══██║██║   ██║██║  ██║██╔══╝                 ║
+║              ╚██████╗███████╗██║  ██║╚██████╔╝██████╔╝███████╗               ║
+║               ╚═════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝               ║
+║                                                                              ║
+║                     ███╗   ███╗ ██████╗ ██████╗ ███████╗                     ║
+║                     ████╗ ████║██╔═══██╗██╔══██╗██╔════╝                     ║
+║                     ██╔████╔██║██║   ██║██║  ██║███████╗                     ║
+║                     ██║╚██╔╝██║██║   ██║██║  ██║╚════██║                     ║
+║                     ██║ ╚═╝ ██║╚██████╔╝██████╔╝███████║                     ║
+║                     ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝                     ║
+║                                                                              ║
+║    ·:·:·:·  T H R E E   M O D S   F O R   C L A U D E   C O D E  ·:·:·:·     ║
+║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ RELEASE NAME ...: Claude.Mods.2026.PUBLiC.MAC.WiN-JSM                        ║
+║ RELEASE DATE ...: 2026-12-02                                                 ║
+║ SUPPLIER     ...: jonathansvedelius-maker  [ one-man group, one-man QA ]     ║
+║ PLATFORM     ...: Claude Code (desktop app / CLI)  -  Mac + Windows          ║
+║ LANGUAGE     ...: TypeScript + TSX, a little hand-rolled SVG                 ║
+║ FORMAT       ...: 3 x mod, one marketplace                                   ║
+║ LICENSE      ...: MIT  -  copy it, fork it, mod it                           ║
+║ PROTECTION   ...: none. no network calls home, tests included                ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                             ░▒▓█ THE GOODS █▓▒░                              ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ [01] AURORA-BACKDROP  ........................ v0.4.1                        ║
+║      A slow, drifting scene behind the conversation with a matching          ║
+║      colour theme, light and dark. 14 scenes, switched with /backdrop.       ║
+║      In the terminal it becomes an animated band above the prompt.           ║
+║                                                                              ║
+║ [02] SESSION-LINE  ........................... v0.1.0                        ║
+║      One slim line above the prompt: how full the context window is,         ║
+║      and a progress bar for the session's task list.                         ║
+║                                                                              ║
+║ [03] TASKDECK  ............................... v2.0.0                        ║
+║      Live, animated deck of background work: subagents, shells,              ║
+║      dev servers, monitors. Context and cost per agent, server               ║
+║      heartbeats, a timeline. Clawd wears hats.                               ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                           ░▒▓█ INSTALL NOTES █▓▒░                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Add the marketplace once, then install what you want:                        ║
+║                                                                              ║
+║    claude plugin marketplace add jonathansvedelius-maker/claude-mods         ║
+║                                                                              ║
+║    claude plugin install aurora-backdrop@claude-mods                         ║
+║    claude plugin install session-line@claude-mods                            ║
+║    claude plugin install taskdeck@claude-mods                                ║
+║                                                                              ║
+║ Restart Claude Code, or open a new session.                                  ║
+║                                                                              ║
+║ No terminal? Desktop app: + next to the prompt > Plugins >                   ║
+║ Add marketplace > jonathansvedelius-maker/claude-mods > install.             ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                         ░▒▓█ UPDATE  /  REMOVE █▓▒░                          ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║    claude plugin marketplace update claude-mods                              ║
+║    claude plugin update <mod>@claude-mods                                    ║
+║    claude plugin uninstall <mod>@claude-mods                                 ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                          ░▒▓█ QUALITY CONTROL █▓▒░                           ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Inside any mod folder:                                                       ║
+║                                                                              ║
+║    claude plugin test .          # the mod's own test suite                  ║
+║                                                                              ║
+║ Last run:  aurora-backdrop 24/24  -  session-line 5/5  -  taskdeck 27/27     ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ claude-mods/                                                                 ║
+║   |-- .claude-plugin/     marketplace.json                                   ║
+║   |-- aurora-backdrop/   hooks/  tests/  README.md     <- the mood lighting  ║
+║   |-- session-line/      hooks/  tests/  README.md     <- the gauge          ║
+║   `-- taskdeck/          hooks/  tests/  README.md     <- the cockpit        ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                               ░▒▓█ NOTES █▓▒░                                ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ * Nothing phones home. taskdeck pings only your own local dev servers        ║
+║   (127.0.0.1) and reads the output files Claude Code writes itself.          ║
+║ * taskdeck reads shell output from Claude Code's task folder under /tmp,     ║
+║   so the "last line" shows on Mac and Linux. The rest works on Windows.      ║
+║ * Costs in taskdeck are estimates from tokens, not your bill.                ║
+║ * Each mod folder has its own README with the details.                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                               ░▒▓█ GREETZ █▓▒░                               ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║      Respects to the terminal, the 80-column grid, every hub that ever       ║
+║    had a 4 GB share minimum, and Clawd, who wears every hat with dignity.    ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║      ░▒▓█  have fun  -  share the link  -  restart after install  █▓▒░       ║
+║ :·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:· ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-Restart Claude Code, or open a new session.
+**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · [MIT](LICENSE)
 
-In the desktop app without a terminal: click + next to the prompt box, choose Plugins, then Add marketplace with `jonathansvedelius-maker/claude-mods`, and install from there.
-
-Update later with `claude plugin marketplace update claude-mods` and then `claude plugin update <mod>@claude-mods`.
-
-## Good to know
-
-- None of the mods send anything over the network. taskdeck checks your own local dev servers (`127.0.0.1`) to show whether they respond, and reads the output files Claude Code writes for background shells.
-- taskdeck follows background shells through Claude Code's task folder under `/tmp`, which exists on Mac and Linux. On Windows it still shows agents, servers and monitors, but not the last line a shell printed.
-- Each mod has its own tests: run `claude plugin test .` inside its folder.
+</div>
