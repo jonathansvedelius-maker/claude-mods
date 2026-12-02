@@ -1,83 +1,207 @@
-# taskdeck
+<div align="center">
 
-A live overview of what runs in the background: subagents, background shells, dev servers and monitors.
-
-## What it shows
-
-**The pane** opens and closes with `/taskdeck`, or with the **Background jobs** button in the band above the prompt, which is always there. It holds:
-
-- **Stats row**: how many agents and servers are active, plus shells and monitors once any have run this session.
-- **Timeline**: up to six jobs as bars, from the first start up to "now".
-- **Active cards**: spinner, title, how long the job has run, kind and status, a `localhost:PORT ↗` link when a port was found, the last line the job printed, and a **Stop** button (runs `TaskStop`). Hover to see the whole command.
-- **Done**: the most recently finished jobs (✓ done, ✕ failed, ■ stopped) with their run time. **Clear** removes them for good, even agents the agent list still reports.
-
-**More than the built-in list:**
-
-- **What the agent is doing right now**: every tool call in the agent's loop becomes a line on its card ("› Reading register.tsx", "› Running npm test"), plus a count of tool calls.
-- **The agent's answer and cost**: when an agent finishes, Done shows the first line of its answer, run time, tool count and tokens.
-- **Is the server alive?** Every server with a port is pinged every 5 seconds: "responds 200 · 12 ms" or "no response on :PORT", so a dead server shows at once.
-- **Scheduled**: `/loop`, ScheduleWakeup and CronCreate show with a countdown ("in 4m 12s") or their schedule, and are cleared once they have fired or been deleted.
-
-**Context and cost** (idea from savvy-progress): each agent card has a small bar for how full its context is (purple, yellow from 50 %, red from 80 %) and an estimated cost. The top of the pane sums up the session's agents: ≈cost, tokens and time. The cost is computed from tokens and a price table (`PRICES` in `hooks/register.tsx`), so it is an estimate, not a bill.
-
-**Vector graphics on surfaces that draw `Svg`** (the desktop app, VS Code, mobile). Everything that moves is drawn as SVG and animates by itself with SMIL, without redrawing the pane:
-
-- **Clawd** is pixel art (12×11 pixels): he walks with his legs in step and bobs while the job runs, breathes slowly while it waits, and blinks now and then. The propeller cap spins. On a failure he gets x-eyes and turns red; stopped, he turns grey.
-- **The timeline** is a single drawing: one bar per job on a shared clock. The clock runs a little past "now", so a live bar grows in real time, with a light sweeping along it and a glowing leading edge, and a dashed "now" line moves along with it. Finished bars stand still in their status colour.
-- **Servers** that respond get a heartbeat line; a server that does not gets a blinking red dashed line.
-- **Done** jobs get a status mark: a green check that draws itself when the job has just ended, a red cross, or a grey square.
-- **The band** above the prompt has an orbit with one dot per running job, in the job's colour.
-- **The context bar** is a rounded purple → yellow → orange → red gradient that grows from the old value right after it changed.
-- **Empty pane**: Clawd waits in a bobble hat, with a line on what shows up here.
-
-Each drawing depends only on its arguments (the timeline rounds its clock to a few seconds), so a redraw with the same values keeps the drawing and its running animation. The terminal keeps its text version: Clawd in half blocks and the timeline in a ticking `Client`, a braille spinner and Box bars.
-
-**Mascots and model:** every active card has a Clawd (Claude Code's own character) wearing a hat that fits the job: hard hat for general-purpose and shells, safari hat for Explore, top hat for Plan and analysis, deerstalker for reviewers, knight's helmet for security, mortarboard for docs and writing, cap for setup, config and CI, propeller cap for tests and debugging, wizard hat for guides, chef's hat for servers, headphones for monitors, bobble hat for onboarding and init, and a crown for teammates and forks. Agent cards also show model and effort ("Sonnet 5.5 · high"), read from the spawn and the agent's own model requests.
-
-**Responsive:** Clawd shows down to 30 columns; below that he becomes a spinner. On the terminal he is 6×4 pixels in half blocks (six cells wide, two rows tall), drawn with coloured boxes rather than characters so he also looks right in a proportional font. Below 52 columns the timeline goes away, cards get compact and the command always shows. From 100 columns cards sit two abreast.
-
-**Safe buttons:** Stop and Clear want two presses ("Sure? Stop", "Sure? Clear 3"). Done shows 5 jobs; "Show N more" shows the rest (up to 30). A failed job stays in red text among the finished ones, and "waiting"/"idle" show in yellow on the cards.
-
-**The band above the prompt** shows a short row (spinner, count per kind, ports, a **Show** button) while anything runs. The row goes under whatever other mods draw in the band, so nothing is hidden. During a survey it shows nothing.
-
-**The pane opens at once** when a chat starts, once per chat. If you close it, it stays closed until the next chat or `/taskdeck`.
-
-## What it tracks, and how
-
-- **Agents**: `$.agent.list()` is polled every second. Agents that drop out of a non-empty list are marked done; an empty list is not taken as proof of that.
-- **Background Bash**: calls that return a `backgroundTaskId` become a shell card. The output file is read every third second for its last line.
-- **Monitor**: calls that return a `taskId` become a monitor card.
-- **TaskStop**: a successful stop marks the job as stopped.
-- **Task notifications**: a `<task-notification>` in a user message ends the card with the right status.
-- **The Stop hook**: at every stop the engine sends the list of background jobs still running. Shells and monitors not on it count as done.
-
-At most 60 jobs are kept. The oldest finished ones go first; active ones are never touched.
-
-## How ports are found
-
-1. **From the command**: `--port N`, `PORT=N`, `http.server N`, a `localhost:N` URL in server-like commands (dev/serve/start/preview …), otherwise default ports (vite 5173, next dev 3000, astro dev 4321, http.server 8000). Client commands such as curl, git, ssh and psql are ignored.
-2. **From the output**: lines like "Local: http://localhost:5173" or "listening on …" near the start of the output file.
-
-A shell with a port shows as a **Server**.
-
-## Installation
-
-```bash
-claude plugin marketplace add jonathansvedelius-maker/claude-mods
-claude plugin install taskdeck@claude-mods
+```text
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
+║                                                                              ║
+║      ████████╗ █████╗ ███████╗██╗  ██╗██████╗ ███████╗ ██████╗██╗  ██╗       ║
+║      ╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝██╔══██╗██╔════╝██╔════╝██║ ██╔╝       ║
+║         ██║   ███████║███████╗█████╔╝ ██║  ██║█████╗  ██║     █████╔╝        ║
+║         ██║   ██╔══██║╚════██║██╔═██╗ ██║  ██║██╔══╝  ██║     ██╔═██╗        ║
+║         ██║   ██║  ██║███████║██║  ██╗██████╔╝███████╗╚██████╗██║  ██╗       ║
+║         ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝ ╚══════╝ ╚═════╝╚═╝  ╚═╝       ║
+║                                                                              ║
+║                    ·:·:·:·  T H E  C O C K P I T  ·:·:·:·                    ║
+║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ MOD          ...: taskdeck                                                   ║
+║ VERSION      ...: 2.0.2                                                      ║
+║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
+║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
+║ COMMAND      ...: /taskdeck                                                  ║
+║ TESTS        ...: claude plugin test .                                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                             ░▒▓█ WHAT IT IS █▓▒░                             ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ A live overview of what runs in the background: subagents, background        ║
+║ shells, dev servers and monitors.                                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                           ░▒▓█ WHAT IT SHOWS █▓▒░                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ The pane opens and closes with /taskdeck, or with the "Background jobs"      ║
+║ button in the band above the prompt, which is always there. It holds:        ║
+║                                                                              ║
+║ * Stats row: how many agents and servers are active, plus shells and         ║
+║   monitors once any have run this session.                                   ║
+║ * Timeline: up to six jobs as bars, from the first start up to "now".        ║
+║ * Active cards: spinner, title, how long the job has run, kind and status, a ║
+║   localhost:PORT link when a port was found, the last line the job printed,  ║
+║   and a Stop button (runs TaskStop). Hover to see the whole command.         ║
+║ * Done: the most recently finished jobs (check = done, cross = failed,       ║
+║   square = stopped) with their run time. Clear removes them for good, even   ║
+║   agents the agent list still reports.                                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                    ░▒▓█ MORE THAN THE BUILT-IN LIST █▓▒░                     ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ * What the agent is doing right now: every tool call in the agent's loop     ║
+║   becomes a line on its card ("> Reading register.tsx", "> Running npm       ║
+║   test"), plus a count of tool calls.                                        ║
+║ * The agent's answer and cost: when an agent finishes, Done shows the first  ║
+║   line of its answer, run time, tool count and tokens.                       ║
+║ * Is the server alive? Every server with a port is pinged every 5 seconds:   ║
+║   "responds 200 · 12 ms" or "no response on :PORT", so a dead server shows   ║
+║   at once.                                                                   ║
+║ * Scheduled: /loop, ScheduleWakeup and CronCreate show with a countdown ("in ║
+║   4m 12s") or their schedule, and are cleared once they have fired or been   ║
+║   deleted.                                                                   ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                          ░▒▓█ CONTEXT AND COST █▓▒░                          ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Idea from savvy-progress: each agent card has a small bar for how full its   ║
+║ context is (purple, yellow from 50 %, red from 80 %) and an estimated cost.  ║
+║ The top of the pane sums up the session's agents: ~cost, tokens and time.    ║
+║ The cost is computed from tokens and a price table (PRICES in                ║
+║ hooks/register.tsx), so it is an estimate, not a bill.                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                          ░▒▓█ VECTOR GRAPHICS █▓▒░                           ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ On surfaces that draw Svg (the desktop app, VS Code, mobile), everything     ║
+║ that moves is drawn as SVG and animates by itself with SMIL, without         ║
+║ redrawing the pane:                                                          ║
+║                                                                              ║
+║ * Clawd is pixel art (12x11 pixels): he walks with his legs in step and bobs ║
+║   while the job runs, breathes slowly while it waits, and blinks now and     ║
+║   then. The propeller cap spins. On a failure he gets x-eyes and turns red;  ║
+║   stopped, he turns grey.                                                    ║
+║ * The timeline is a single drawing: one bar per job on a shared clock. The   ║
+║   clock runs a little past "now", so a live bar grows in real time, with a   ║
+║   light sweeping along it and a glowing leading edge, and a dashed "now"     ║
+║   line moves along with it. Finished bars stand still in their status        ║
+║   colour.                                                                    ║
+║ * Servers that respond get a heartbeat line; a server that does not gets a   ║
+║   blinking red dashed line.                                                  ║
+║ * Done jobs get a status mark: a green check that draws itself when the job  ║
+║   has just ended, a red cross, or a grey square.                             ║
+║ * The band above the prompt has an orbit with one dot per running job, in    ║
+║   the job's colour.                                                          ║
+║ * The context bar is a rounded purple > yellow > orange > red gradient that  ║
+║   grows from the old value right after it changed.                           ║
+║ * Empty pane: Clawd waits in a bobble hat, with a line on what shows up      ║
+║   here.                                                                      ║
+║                                                                              ║
+║ Each drawing depends only on its arguments (the timeline rounds its clock to ║
+║ a few seconds), so a redraw with the same values keeps the drawing and its   ║
+║ running animation. The terminal keeps its text version: Clawd in half blocks ║
+║ and the timeline in a ticking Client, a braille spinner and Box bars.        ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                         ░▒▓█ MASCOTS AND MODEL █▓▒░                          ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Every active card has a Clawd (Claude Code's own character) wearing a hat    ║
+║ that fits the job:                                                           ║
+║                                                                              ║
+║ hard hat         general-purpose and shells                                  ║
+║ safari hat       Explore                                                     ║
+║ top hat          Plan and analysis                                           ║
+║ deerstalker      reviewers                                                   ║
+║ knight helmet    security                                                    ║
+║ mortarboard      docs and writing                                            ║
+║ cap              setup, config and CI                                        ║
+║ propeller cap    tests and debugging                                         ║
+║ wizard hat       guides                                                      ║
+║ chef's hat       servers                                                     ║
+║ headphones       monitors                                                    ║
+║ bobble hat       onboarding and init                                         ║
+║ crown            teammates and forks                                         ║
+║                                                                              ║
+║ Agent cards also show model and effort ("Sonnet 5.5 · high"), read from the  ║
+║ spawn and the agent's own model requests.                                    ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                         ░▒▓█ LAYOUT AND BUTTONS █▓▒░                         ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ * Responsive: Clawd shows down to 30 columns; below that he becomes a        ║
+║   spinner. On the terminal he is 6x4 pixels in half blocks (six cells wide,  ║
+║   two rows tall), drawn with coloured boxes rather than characters so he     ║
+║   also looks right in a proportional font. Below 52 columns the timeline     ║
+║   goes away, cards get compact and the command always shows. From 100        ║
+║   columns cards sit two abreast.                                             ║
+║ * Safe buttons: Stop and Clear want two presses ("Sure? Stop", "Sure? Clear  ║
+║   3"). Done shows 5 jobs; "Show N more" shows the rest (up to 30). A failed  ║
+║   job stays in red text among the finished ones, and "waiting"/"idle" show   ║
+║   in yellow on the cards.                                                    ║
+║ * The band above the prompt shows a short row (spinner, count per kind,      ║
+║   ports, a Show button) while anything runs. The row goes under whatever     ║
+║   other mods draw in the band, so nothing is hidden. During a survey it      ║
+║   shows nothing.                                                             ║
+║ * The pane opens at once when a chat starts, once per chat. If you close it, ║
+║   it stays closed until the next chat or /taskdeck.                          ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                      ░▒▓█ WHAT IT TRACKS, AND HOW █▓▒░                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ * Agents: $.agent.list() is polled every second. Agents that drop out of a   ║
+║   non-empty list are marked done; an empty list is not taken as proof of     ║
+║   that.                                                                      ║
+║ * Background Bash: calls that return a backgroundTaskId become a shell card. ║
+║   The output file is read every third second for its last line.              ║
+║ * Monitor: calls that return a taskId become a monitor card.                 ║
+║ * TaskStop: a successful stop marks the job as stopped.                      ║
+║ * Task notifications: a <task-notification> in a user message ends the card  ║
+║   with the right status.                                                     ║
+║ * The Stop hook: at every stop the engine sends the list of background jobs  ║
+║   still running. Shells and monitors not on it count as done.                ║
+║                                                                              ║
+║ At most 60 jobs are kept. The oldest finished ones go first; active ones are ║
+║ never touched.                                                               ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                        ░▒▓█ HOW PORTS ARE FOUND █▓▒░                         ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ 1. From the command: --port N, PORT=N, http.server N, a localhost:N URL in   ║
+║    server-like commands (dev/serve/start/preview ...), otherwise default     ║
+║    ports (vite 5173, next dev 3000, astro dev 4321, http.server 8000).       ║
+║    Client commands such as curl, git, ssh and psql are ignored.              ║
+║ 2. From the output: lines like "Local: http://localhost:5173" or "listening  ║
+║    on ..." near the start of the output file.                                ║
+║                                                                              ║
+║ A shell with a port shows as a Server.                                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                           ░▒▓█ INSTALL NOTES █▓▒░                            ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║    claude plugin marketplace add jonathansvedelius-maker/claude-mods         ║
+║    claude plugin install taskdeck@claude-mods                                ║
+║                                                                              ║
+║ Restart Claude Code or open a new session. The main README has the steps for ║
+║ the desktop app.                                                             ║
+║                                                                              ║
+║ Shell output is read from Claude Code's task folder under /tmp, so live      ║
+║ output lines show on Mac and Linux. On Windows the rest of the deck works,   ║
+║ without the last output line.                                                ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                              ░▒▓█ SECURITY █▓▒░                              ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Shell output is read only from Claude Code's own task folder                 ║
+║ (/tmp/claude-*/.../tasks/*.output), after links are resolved. A path         ║
+║ anywhere else in a tool result is never read. Output lines are stripped of   ║
+║ terminal control (CSI and OSC, including 8-bit C1, and control characters)   ║
+║ before they are drawn.                                                       ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║                         ░▒▓█ KNOWN LIMITATIONS █▓▒░                          ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ * Ports are found heuristically and can be wrong, or missing.                ║
+║ * On the terminal the timeline and spinners are drawn with text (heavy       ║
+║   lines, dots, braille characters), not real graphics.                       ║
+║ * The timeline's width in pixels is estimated from the pane's columns, so it ║
+║   can come out a little narrower than the pane. A live bar can lag up to a   ║
+║   few seconds, because the clock is rounded so the drawing is not reloaded   ║
+║   on every redraw.                                                           ║
+║ * The pane opens at start even if another mod's pane is already open. A mod  ║
+║   cannot see other mods' panes.                                              ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║  ░▒▓█  watch the jobs  -  Clawd wears hats  -  restart after install  █▓▒░   ║
+║ :·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:·:· ║
+╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-Restart Claude Code or open a new session. See the [main README](../README.md) for the desktop app.
+**[claude-mods](../README.md)**
 
-Shell output is read from Claude Code's task folder under `/tmp`, so live output lines show on Mac and Linux. On Windows the rest of the deck works, without the last output line.
-
-## Security
-
-Shell output is read only from Claude Code's own task folder (`/tmp/claude-*/…/tasks/*.output`), after links are resolved. A path anywhere else in a tool result is never read. Output lines are stripped of terminal control (CSI and OSC, including 8-bit C1, and control characters) before they are drawn.
-
-## Known limitations
-
-- Ports are found heuristically and can be wrong, or missing.
-- On the terminal the timeline and spinners are drawn with text (`━`, `·`, braille characters), not real graphics.
-- The timeline's width in pixels is estimated from the pane's columns, so it can come out a little narrower than the pane. A live bar can lag up to a few seconds, because the clock is rounded so the drawing is not reloaded on every redraw.
-- The pane opens at start even if another mod's pane is already open. A mod cannot see other mods' panes.
+</div>
