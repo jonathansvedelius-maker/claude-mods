@@ -75,7 +75,7 @@
 ║                                                                              ║
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
-║ Last run:  aurora-backdrop 24/24  -  session-line 5/5  -  taskdeck 27/27     ║
+║ Last run:  aurora-backdrop 24/24  -  session-line 5/5  -  taskdeck 29/29     ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
