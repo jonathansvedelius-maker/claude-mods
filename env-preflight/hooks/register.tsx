@@ -89,6 +89,8 @@ let githubRepo = ''
 let playwrightEnv = ''
 /** What a call to an unreachable env gets: stopped (`block`), or let through with a warning (`warn`). */
 let onUnreachable: 'block' | 'warn' = 'block'
+/** Where the band's row goes among other mods' rows: first (`top`), or where it loads. */
+let bandPosition: 'top' | 'default' = 'top'
 let loginRe: RegExp | undefined
 let probeEveryMs = 60_000
 let deployEveryMs = 10 * 60_000
@@ -116,6 +118,7 @@ function configure(options: PluginOptions) {
   githubRepo = text(options, 'githubRepo', '')
   playwrightEnv = text(options, 'playwrightEnv', '')
   onUnreachable = text(options, 'onUnreachable', 'block') === 'warn' ? 'warn' : 'block'
+  bandPosition = text(options, 'bandPosition', 'top') === 'default' ? 'default' : 'top'
   try {
     const pattern = text(options, 'loginPattern', '')
     loginRe = pattern ? new RegExp(pattern, 'i') : undefined
@@ -398,6 +401,17 @@ export const register: Register = (on, options) => {
     })
 
     return { text: lines.join('\n') }
+  })
+
+  // Other mods draw rows in the same band; with bandPosition `top` this row
+  // goes first, whatever order the mods loaded in.
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    if (bandPosition !== 'top') return next(e)
+    const isMine = (plugin: string) => plugin === 'env-preflight' || plugin.startsWith('env-preflight@')
+    const rows = e.props.rows
+    const mine = rows.filter(r => isMine(r.plugin))
+    if (mine.length === 0 || rows.indexOf(mine[0]!) === 0) return next(e)
+    return next({ ...e, props: { ...e.props, rows: [...mine, ...rows.filter(r => !isMine(r.plugin))] } })
   })
 
   // The band above the prompt: one row of environments, stacked over

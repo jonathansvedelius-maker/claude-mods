@@ -24,7 +24,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: env-preflight                                              ║
-║ VERSION      ...: 1.1.0                                                      ║
+║ VERSION      ...: 1.2.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app + terminal                         ║
 ║ COMMAND      ...: /preflight                                                 ║
@@ -62,6 +62,10 @@
 ║     block: stop a call to an unreachable environment. warn: let it run and   ║
 ║     show a warning                                                           ║
 ║     default: block                                                           ║
+║ bandPosition                                                                 ║
+║     top: the environments row goes above other mods' rows above the prompt.  ║
+║     default: it goes wherever it loads                                       ║
+║     default: top                                                             ║
 ║ loginPattern                                                                 ║
 ║     A regular expression for your login page's URL                           ║
 ║     default: Login\.aspx|/login(\?|$)                                        ║

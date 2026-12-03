@@ -293,3 +293,42 @@ test('a curl whose body merely says Unauthorized leaves the env logged in', { op
   await $.tool.call({ tool: 'Bash', command: 'curl -si http://app2/MyApp.Current/api' } as never)
   expect(toasts.some(t => t.includes('Current answered 401'))).toBe(true)
 })
+
+test('the environments row goes above other mods\' rows in the band', { options: OPTS }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  await $.command.run({ command: 'preflight', args: '' } as never)
+  const other = { plugin: 'session-line', tree: { type: 'Text', props: {}, children: ['other-mod-row'] } }
+  const mine = { plugin: 'env-preflight', tree: { type: 'Text', props: {}, children: ['env-row'] } }
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'env-preflight',
+      surface,
+      component: 'AbovePromptList',
+      props: { ...BAND.props, isCollapsed: false, rows: [other, mine] },
+    } as never)
+    const texts = (await ui.findAll({ type: 'Text' })).map(t => JSON.stringify(t))
+    const at = (s: string) => texts.findIndex(t => t.includes(s))
+    expect(at('env-row')).toBeGreaterThanOrEqual(0)
+    expect(at('env-row')).toBeLessThan(at('other-mod-row'))
+    await ui.unmount()
+  }
+})
+
+test('with bandPosition set to default, the band keeps the load order', { options: { ...OPTS, bandPosition: 'default' } }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  const other = { plugin: 'session-line', tree: { type: 'Text', props: {}, children: ['other-mod-row'] } }
+  const mine = { plugin: 'env-preflight', tree: { type: 'Text', props: {}, children: ['env-row'] } }
+  const ui = await $.ui.mount({
+    plugin: 'env-preflight',
+    surface: 'desktop',
+    component: 'AbovePromptList',
+    props: { ...BAND.props, isCollapsed: false, rows: [other, mine] },
+  } as never)
+  const texts = (await ui.findAll({ type: 'Text' })).map(t => JSON.stringify(t))
+  const at = (s: string) => texts.findIndex(t => t.includes(s))
+  expect(at('other-mod-row')).toBeGreaterThanOrEqual(0)
+  expect(at('other-mod-row')).toBeLessThan(at('env-row'))
+  await ui.unmount()
+})

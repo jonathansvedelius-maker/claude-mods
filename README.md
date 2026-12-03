@@ -48,7 +48,7 @@
 ║      dev servers, monitors. Context and cost per agent, server               ║
 ║      heartbeats, a timeline. Clawd wears hats.                               ║
 ║                                                                              ║
-║ [04] ENV-PREFLIGHT  .......................... v1.1.0                        ║
+║ [04] ENV-PREFLIGHT  .......................... v1.2.0                        ║
 ║      Lights above the prompt for your own environments: reachable,           ║
 ║      VPN on, still logged in, last deploy. Stops a call to an                ║
 ║      unreachable environment before it runs. Bring your own envs.            ║
@@ -82,7 +82,7 @@
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
 ║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 29/29     ║
-║            env-preflight 20/20                                               ║
+║            env-preflight 22/22                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢

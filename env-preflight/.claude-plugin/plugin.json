@@ -1,6 +1,6 @@
 {
   "name": "env-preflight",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "VPN, login and last-deploy status for your environments in the band above the prompt; stops calls to an unreachable environment before they run",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -32,6 +32,16 @@
         "warn"
       ],
       "default": "block"
+    },
+    "bandPosition": {
+      "type": "string",
+      "title": "Band position",
+      "description": "top: the environments row goes above other mods' rows in the band above the prompt. default: it goes where it loads.",
+      "options": [
+        "top",
+        "default"
+      ],
+      "default": "top"
     },
     "loginPattern": {
       "type": "string",
