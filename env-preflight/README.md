@@ -24,7 +24,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: env-preflight                                              ║
-║ VERSION      ...: 1.0.0                                                      ║
+║ VERSION      ...: 1.1.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app + terminal                         ║
 ║ COMMAND      ...: /preflight                                                 ║
@@ -58,6 +58,10 @@
 ║     The environment a playwright test run goes to when its command names no  ║
 ║     URL                                                                      ║
 ║     default: none: such runs aren't checked                                  ║
+║ onUnreachable                                                                ║
+║     block: stop a call to an unreachable environment. warn: let it run and   ║
+║     show a warning                                                           ║
+║     default: block                                                           ║
 ║ loginPattern                                                                 ║
 ║     A regular expression for your login page's URL                           ║
 ║     default: Login\.aspx|/login(\?|$)                                        ║
@@ -72,8 +76,9 @@
 ║                                                                              ║
 ║ * name: what the band shows, such as Staging.                                ║
 ║ * probe URL: a page that answers when the environment is up. Any HTTP answer ║
-║   counts as reachable, even an error page; only a failed DNS lookup,         ║
-║   connection or timeout counts as down.                                      ║
+║   counts as reachable, even an error page. It's only down when a DNS lookup, ║
+║   connection or timeout fails twice in a row; if curl can't run at all, the  ║
+║   environment stays unknown and nothing is stopped.                          ║
 ║ * deploy workflow (optional): the .yml file in githubRepo that deploys it.   ║
 ║   Needs the GitHub CLI (https://cli.github.com/) signed in.                  ║
 ║ * public (optional): it's reachable without the VPN. A public environment    ║
@@ -92,7 +97,8 @@
 ║             "Tracker https://tracker.example.org/ public"                    ║
 ║           ],                                                                 ║
 ║           "githubRepo": "example-org/example-app",                           ║
-║           "playwrightEnv": "Test"                                            ║
+║           "playwrightEnv": "Test",                                           ║
+║           "onUnreachable": "block"                                           ║
 ║         }                                                                    ║
 ║       }                                                                      ║
 ║     }                                                                        ║
@@ -110,12 +116,13 @@
 ║   wget, ssh, ping, gh api, inline python -c and the like) or navigates the   ║
 ║   Playwright browser to one of your environments, it checks that environment ║
 ║   if it hasn't in the last 30 seconds. If it's unreachable and not public,   ║
-║   the call is stopped and you get a toast. Commands that only mention an     ║
-║   environment's name, like grep Staging notes.md, are left alone.            ║
+║   the call is stopped and you get a toast (or, with onUnreachable set to     ║
+║   warn, the call runs and you only get the toast). Commands that only        ║
+║   mention an environment's name, like grep Staging notes.md, are left alone. ║
 ║ * Notices when you're logged out: the browser landing on a page that matches ║
 ║   loginPattern, a Playwright run failing with a redirect to login, or a call ║
-║   answered with 401 marks that environment logged out until a later call     ║
-║   gets through.                                                              ║
+║   whose status line says 401 marks that environment logged out until a later ║
+║   call gets through. The word "Unauthorized" alone in the output doesn't.    ║
 ║ * Deploy notifications: a toast when a running deploy finishes or fails.     ║
 ║                                                                              ║
 ║ A call counts as going to an environment when it names the environment's     ║

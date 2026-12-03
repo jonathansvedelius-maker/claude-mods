@@ -24,7 +24,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ RELEASE NAME ...: Claude.Mods.2026.PUBLiC.MAC.WiN-JSM                        ║
-║ RELEASE DATE ...: 2026-12-02                                                 ║
+║ RELEASE DATE ...: 2026-12-03                                                 ║
 ║ SUPPLIER     ...: jonathansvedelius-maker  [ one-man group, one-man QA ]     ║
 ║ PLATFORM     ...: Claude Code (desktop app / CLI)  -  Mac + Windows          ║
 ║ LANGUAGE     ...: TypeScript + TSX, a little hand-rolled SVG                 ║
@@ -48,7 +48,7 @@
 ║      dev servers, monitors. Context and cost per agent, server               ║
 ║      heartbeats, a timeline. Clawd wears hats.                               ║
 ║                                                                              ║
-║ [04] ENV-PREFLIGHT  .......................... v1.0.0                        ║
+║ [04] ENV-PREFLIGHT  .......................... v1.1.0                        ║
 ║      Lights above the prompt for your own environments: reachable,           ║
 ║      VPN on, still logged in, last deploy. Stops a call to an                ║
 ║      unreachable environment before it runs. Bring your own envs.            ║
@@ -82,7 +82,7 @@
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
 ║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 29/29     ║
-║            env-preflight 15/15                                               ║
+║            env-preflight 20/20                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢

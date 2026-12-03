@@ -1,6 +1,6 @@
 {
   "name": "env-preflight",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "VPN, login and last-deploy status for your environments in the band above the prompt; stops calls to an unreachable environment before they run",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -22,6 +22,16 @@
       "title": "Playwright default environment",
       "description": "The environment a `playwright test` run with no URL inline goes to, by its name above. Empty: such a run is not checked.",
       "default": ""
+    },
+    "onUnreachable": {
+      "type": "string",
+      "title": "When an environment is unreachable",
+      "description": "block: stop the call before it runs and ask for the VPN. warn: show a warning and let the call run.",
+      "options": [
+        "block",
+        "warn"
+      ],
+      "default": "block"
     },
     "loginPattern": {
       "type": "string",

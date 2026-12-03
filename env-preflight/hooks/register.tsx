@@ -87,6 +87,8 @@ type Env = { net: Net; login: Login; deploy?: Deploy; checkedAt: number; isOutBy
 let targets: Target[] = []
 let githubRepo = ''
 let playwrightEnv = ''
+/** What a call to an unreachable env gets: stopped (`block`), or let through with a warning (`warn`). */
+let onUnreachable: 'block' | 'warn' = 'block'
 let loginRe: RegExp | undefined
 let probeEveryMs = 60_000
 let deployEveryMs = 10 * 60_000
@@ -113,6 +115,7 @@ function configure(options: PluginOptions) {
   targets = parseTargets(list(options, 'environments'))
   githubRepo = text(options, 'githubRepo', '')
   playwrightEnv = text(options, 'playwrightEnv', '')
+  onUnreachable = text(options, 'onUnreachable', 'block') === 'warn' ? 'warn' : 'block'
   try {
     const pattern = text(options, 'loginPattern', '')
     loginRe = pattern ? new RegExp(pattern, 'i') : undefined
@@ -130,12 +133,21 @@ const board = atom({ plugin: 'env-preflight', key: 'board' } as const, { isVpnDo
 // curl exit codes that mean "never reached the host": DNS, connect, timeout.
 const UNREACHABLE = new Set([6, 7, 28])
 
-async function probe($: Engine, target: Target) {
-  const ran = await $.process
+/** One curl to the probe URL: its exit code, or undefined when curl itself could not run. */
+const curl = ($: Engine, target: Target) =>
+  $.process
     .run(['curl', '-sk', '-o', '/dev/null', '--max-time', '5', target.probe], { timeoutMs: 8000 })
-    .catch(() => ({ exitCode: 28 }))
+    .then(ran => ran.exitCode)
+    .catch(() => undefined)
+
+/** Checks one environment. An env is only called down after two failed tries in
+ * a row, so one slow answer does not block anything; a probe that could not run
+ * at all leaves the env unknown, never down. */
+async function probe($: Engine, target: Target) {
+  let code = await curl($, target)
+  if (code !== undefined && UNREACHABLE.has(code)) code = await curl($, target)
   const env = envOf(target.name)
-  env.net = UNREACHABLE.has(ran.exitCode) ? 'down' : 'up'
+  env.net = code === undefined ? 'unknown' : UNREACHABLE.has(code) ? 'down' : 'up'
   env.checkedAt = await $.clock.now()
 }
 
@@ -308,6 +320,12 @@ const NETWORK_TOOL = new RegExp(
 
 const PLAYWRIGHT_RUN = /playwright test/
 
+/** Whether a command's output carries an HTTP 401 status: a status line
+ * (`HTTP/1.1 401`, `HTTP/2 401`) or a JSON `"status-code": 401`. The word
+ * "Unauthorized" alone is not enough: a log line or a response body can say it. */
+export const isHttp401 = (output: string): boolean =>
+  /(?:^|\n)\s*(?:<\s*)?HTTP\/[\d.]+\s+401\b|"status-?code"\s*:\s*401\b/i.test(output)
+
 /** Which environments a Bash command is about to reach. A Playwright run with
  * no env URL inline goes to `defaultEnv` (the `playwrightEnv` option). */
 export function targetsOfCommand(command: string, among: readonly Target[] = targets, defaultEnv = playwrightEnv): string[] {
@@ -471,12 +489,14 @@ export const register: Register = (on, options) => {
       await showStatus($)
       // A public env needs no VPN, so an unreachable one never means "turn on the VPN".
       const down = targets.filter(t => touched.includes(t.name) && !t.isPublic && envOf(t.name).net === 'down').map(t => t.name)
-      if (down.length > 0) {
+      if (down.length > 0 && onUnreachable === 'warn') {
+        $.ui.toast(`${down.join(', ')} unreachable — is the VPN on?`, { timeoutMs: 8000 })
+      } else if (down.length > 0) {
         $.ui.toast(`${down.join(', ')} unreachable — connect the VPN`, { timeoutMs: 8000 })
 
         return {
           deny:
-            `env-preflight: ${down.join(', ')} is unreachable from this Mac (DNS/connect failed), so the VPN is most likely off. ` +
+            `env-preflight: ${down.join(', ')} is unreachable from this machine (DNS/connect failed twice), so the VPN is most likely off. ` +
             'The call was stopped before it ran. Ask the user to connect the VPN, then retry; do not work around it.',
         }
       }
@@ -506,7 +526,7 @@ export const register: Register = (on, options) => {
         await showStatus($)
       }
     } else if (e.tool === 'Bash' && touched.length > 0) {
-      const isRejected = /"status-code"\s*:\s*401|HTTP\/\S+ 401|Unauthorized/i.test(output)
+      const isRejected = isHttp401(output)
       let isChanged = false
       for (const name of touched) {
         const env = envOf(name)

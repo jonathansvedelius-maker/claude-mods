@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { deploySvg, lightSvg, vpnSvg } from '../hooks/lights'
-import { parseTargets, targetsOfCommand as ofCommand, targetsOfUrl as ofUrl } from '../hooks/register'
+import { isHttp401, parseTargets, targetsOfCommand as ofCommand, targetsOfUrl as ofUrl } from '../hooks/register'
 
 // Example environments: the manifest ships none, so each test that runs the
 // mod hands these in as its settings.
@@ -141,7 +141,8 @@ test('with the VPN off, a curl to an env host is denied and a local command ment
   on('tool.call', { tool: 'Bash' }, () => ({ result: { text: 'ran', isError: false } }) as never)
 
   const denied = await $.tool.call({ tool: 'Bash', command: 'curl -sk http://app2/MyApp.Current/' } as never)
-  expect(denied.deny).toContain('Current is unreachable')
+  expect(denied.deny).toContain('Current is unreachable from this machine')
+  expect(denied.deny).not.toContain('Mac')
 
   const local = [
     "python3 - <<'EOF'",
@@ -217,4 +218,78 @@ test('out of the box nothing is configured: no call is stopped and /preflight sa
   expect(ran.deny).toBeUndefined()
   const said = await $.command.run({ command: 'preflight', args: '' } as never)
   expect(String((said as { text?: string }).text)).toContain('no environments configured')
+})
+
+test('one slow answer does not block: the probe tries again before it calls an env down', { options: OPTS }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  // the first curl to each env times out (exit 28), the retry answers
+  const tries: Record<string, number> = {}
+  on('process.run', ($, e) => {
+    const url = e.argv[e.argv.length - 1] ?? ''
+    tries[url] = (tries[url] ?? 0) + 1
+    return { value: { exitCode: e.argv[0] === 'curl' && tries[url] === 1 ? 28 : 0, stdout: '', stderr: '' } } as never
+  })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { text: 'ran', isError: false } }) as never)
+  const ran = await $.tool.call({ tool: 'Bash', command: 'curl -sk http://app2/MyApp.Current/' } as never)
+  expect(ran.deny).toBeUndefined()
+  expect(tries['http://app2/MyApp.Current/']).toBe(2)
+})
+
+test('a probe that cannot run at all leaves the env unknown and blocks nothing', { options: OPTS }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  on('process.run', () => {
+    throw new Error('spawn curl ENOENT')
+  })
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { text: 'ran', isError: false } }) as never)
+  const ran = await $.tool.call({ tool: 'Bash', command: 'curl -sk http://app2/MyApp.Current/' } as never)
+  expect(ran.deny).toBeUndefined()
+})
+
+test('with onUnreachable set to warn, a call to an unreachable env runs and a warning shows', { options: { ...OPTS, onUnreachable: 'warn' } }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  on('process.run', () => ({ value: { exitCode: 7, stdout: '', stderr: '' } }) as never)
+  const toasts: string[] = []
+  on('ui.toast', ($, e) => {
+    toasts.push(String((e as { text?: unknown }).text))
+    return { value: undefined } as never
+  })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { text: 'ran', isError: false } }) as never)
+  const ran = await $.tool.call({ tool: 'Bash', command: 'curl -sk http://app2/MyApp.Current/' } as never)
+  expect(ran.deny).toBeUndefined()
+  expect(toasts.some(t => t.includes('Current unreachable'))).toBe(true)
+})
+
+test('only a real 401 status marks an env logged out, not the word Unauthorized', () => {
+  expect(isHttp401('HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html')).toBe(true)
+  expect(isHttp401('< HTTP/2 401 \n< www-authenticate: Bearer')).toBe(true)
+  expect(isHttp401('{"status-code": 401, "message": "no token"}')).toBe(true)
+  expect(isHttp401('HTTP/1.1 200 OK\n\n{"error": "Unauthorized access is logged"}')).toBe(false)
+  expect(isHttp401('test: rejects an Unauthorized user ... ok')).toBe(false)
+  expect(isHttp401('HTTP/1.1 4010')).toBe(false)
+  expect(isHttp401('took 401 ms')).toBe(false)
+})
+
+test('a curl whose body merely says Unauthorized leaves the env logged in', { options: OPTS }, async ($, on) => {
+  mock.clock(on, { now: 1_000_000 })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  const toasts: string[] = []
+  on('ui.toast', ($, e) => {
+    toasts.push(String((e as { text?: unknown }).text))
+    return { value: undefined } as never
+  })
+  // the API path answers 401, the page answers 200 with the word in its body
+  // (`text` is what the engine sets: the result as the model reads it)
+  on('tool.call', { tool: 'Bash' }, ($, e) => {
+    const text = String((e as { command?: unknown }).command).endsWith('/api')
+      ? 'HTTP/1.1 401 Unauthorized'
+      : 'HTTP/1.1 200 OK\n\nUnauthorized users see a login link'
+    return { result: { stdout: text, stderr: '', interrupted: false }, text } as never
+  })
+  await $.tool.call({ tool: 'Bash', command: 'curl -si http://app2/MyApp.Current/' } as never)
+  expect(toasts.some(t => t.includes('401'))).toBe(false)
+
+  await $.tool.call({ tool: 'Bash', command: 'curl -si http://app2/MyApp.Current/api' } as never)
+  expect(toasts.some(t => t.includes('Current answered 401'))).toBe(true)
 })
