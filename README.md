@@ -75,6 +75,19 @@
 ║    claude plugin update <mod>@claude-mods                                    ║
 ║    claude plugin uninstall <mod>@claude-mods                                 ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
+║                  ░▒▓█ HACK ON IT  /  RUN FROM A CLONE █▓▒░                   ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ Clone the repo and load a mod straight from its folder instead of the        ║
+║ marketplace. Edits show up live. In ~/.claude/settings.json:                 ║
+║                                                                              ║
+║    "env": {                                                                  ║
+║      "CLAUDE_CODE_PLUGIN_DIRS": "<clone>/taskdeck:<clone>/session-line",     ║
+║      "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1" }                                   ║
+║    (one line, folders separated by colons)                                   ║
+║                                                                              ║
+║ Uninstall the marketplace copy of a mod you load this way, so it does        ║
+║ not run twice. Restart Claude Code after changing the list.                  ║
+╟──────────────────────────────────────────────────────────────────────────────╢
 ║                          ░▒▓█ QUALITY CONTROL █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ Inside any mod folder:                                                       ║
