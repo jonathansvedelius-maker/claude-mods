@@ -112,6 +112,8 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
+<img src="docs/claude-mods.png" alt="All four mods in one Claude window: the aurora backdrop behind the chat, the env-preflight band and session-line row above the prompt, and the taskdeck pane on the right" width="100%">
+
 **[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · [MIT](LICENSE)
 
 </div>
