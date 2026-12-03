@@ -82,3 +82,52 @@ test('svg markup: segments, animation only on change', async () => {
   expect(ctxSvg(40, 40, false).includes('<animate attributeName="width"')).toBe(false)
   expect(ctxSvg(40, 20, true).includes('<animate attributeName="width"')).toBe(true)
 })
+
+test('with an auto-compact window under the model\'s, the bar measures against it', async ($, on) => {
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  // a 1M model that compacts at 400K: only the /context breakdown says so
+  on('session.usage', (_, e) => ({
+    value: {
+      startedAt: 0,
+      context: {
+        tokens: 326_100,
+        window: 1_000_000,
+        percent: 33,
+        ...((e as { breakdown?: string }).breakdown ? { breakdown: { rawMaxTokens: 400_000, maxTokens: 400_000, totalTokens: 326_100, autocompactSource: 'settings', percentage: 82, categories: [], gridRows: [], model: 'x' } } : {}),
+      },
+      rateLimits: [],
+    },
+  }) as never)
+  on('clock.now', () => ({ value: 1_000_000 }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface } as never)
+    expect((await ui.find({ type: 'Text', text: /%$/ }))?.text).toBe('82%')
+    expect((await ui.find({ type: 'Text', text: /326\.1K/ }))?.text).toContain('326.1K / 400K')
+    await ui.unmount()
+  }
+})
+
+test('with no smaller auto-compact window, the model\'s window stays', async ($, on) => {
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.usage', (_, e) => ({
+    value: {
+      startedAt: 0,
+      context: {
+        tokens: 326_100,
+        window: 1_000_000,
+        percent: 33,
+        ...((e as { breakdown?: string }).breakdown ? { breakdown: { rawMaxTokens: 1_000_000, maxTokens: 1_000_000, totalTokens: 326_100, autocompactSource: 'auto', percentage: 33, categories: [], gridRows: [], model: 'x' } } : {}),
+      },
+      rateLimits: [],
+    },
+  }) as never)
+  on('clock.now', () => ({ value: 1_000_000 }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect((await ui.find({ type: 'Text', text: /%$/ }))?.text).toBe('33%')
+  expect((await ui.find({ type: 'Text', text: /326\.1K/ }))?.text).toContain('326.1K / 1M')
+  await ui.unmount()
+})

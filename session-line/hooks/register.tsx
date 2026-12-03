@@ -76,11 +76,33 @@ export const progressOf = (steps: Step[]) => {
 
 // ------------------------------------------------------------------ hooks
 
+// The auto-compact window, when it is smaller than the model's: the session
+// compacts there, so that is the limit the bar measures against. Read from the
+// /context breakdown, which `summary` estimates locally with no request sent.
+let compactWindow: number | undefined
+let compactReadAt = -Infinity
+const COMPACT_EVERY_MS = 60_000
+
+/** Re-reads the auto-compact window, at most once a minute unless `force`. */
+async function readCompactWindow($: EngineInterface, force = false) {
+  const now = await $.clock.now()
+  if (!force && now - compactReadAt < COMPACT_EVERY_MS) return
+  compactReadAt = now
+  try {
+    const { context } = await $.session.usage({ breakdown: 'summary' })
+    const limit = context.breakdown?.rawMaxTokens
+    compactWindow = limit && limit > 0 && limit < context.window ? limit : undefined
+  } catch {
+    // no breakdown here: keep the model's window
+  }
+}
+
 /** Keeps the latest context reading for the line. */
 async function remember($: EngineInterface, c: { percent?: number; tokens?: number; window: number }) {
   if (c.tokens === undefined || !c.window) return
-  const percent = c.percent ?? Math.round((c.tokens / c.window) * 100)
-  const ctx: Ctx = { percent, tokens: c.tokens, window: c.window }
+  const window = compactWindow ?? c.window
+  const percent = compactWindow ? Math.round((c.tokens / compactWindow) * 100) : (c.percent ?? Math.round((c.tokens / c.window) * 100))
+  const ctx: Ctx = { percent, tokens: c.tokens, window, ...(compactWindow ? { isCompactWindow: true } : {}) }
   const old = (await read($, ctxAtom)) as Ctx | null
   await update($, ctxAtom, () => ctx)
   if (old && old.percent !== percent) {
@@ -106,6 +128,7 @@ async function changeSteps($: EngineInterface, fn: (old: Step[]) => Step[], fres
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     try {
+      await readCompactWindow($, true)
       await remember($, (await $.session.usage()).context)
     } catch {
       // no reading yet: the line waits for the first response
@@ -114,7 +137,10 @@ export const register: Register = on => {
   })
 
   on('session.measure', async ($, e, next) => {
-    if (e.changed.includes('context')) await remember($, e.context)
+    if (e.changed.includes('context')) {
+      await readCompactWindow($)
+      await remember($, e.context)
+    }
     return next(e)
   })
 
@@ -197,7 +223,7 @@ export const register: Register = on => {
       return (
         <Svg
           source={ctxSvg(c.percent, isMoving ? anim.ctxFrom : c.percent, isMoving)}
-          alt={`Context ${c.percent}% used`}
+          alt={c.isCompactWindow ? `Context ${c.percent}% of the auto-compact window` : `Context ${c.percent}% used`}
           width={CTX_W}
           height={BAR_H}
           isInteractive

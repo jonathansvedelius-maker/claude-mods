@@ -39,7 +39,7 @@
 ║      colour theme, light and dark. 8 scenes, switched with /backdrop.        ║
 ║      In the terminal it becomes an animated band above the prompt.           ║
 ║                                                                              ║
-║ [02] SESSION-LINE  ........................... v0.1.0                        ║
+║ [02] SESSION-LINE  ........................... v0.2.0                        ║
 ║      One slim line above the prompt: how full the context window is,         ║
 ║      and a progress bar for the session's task list.                         ║
 ║                                                                              ║
@@ -81,7 +81,7 @@
 ║                                                                              ║
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
-║ Last run:  aurora-backdrop 25/25  -  session-line 5/5  -  taskdeck 29/29     ║
+║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 29/29     ║
 ║            env-preflight 15/15                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
