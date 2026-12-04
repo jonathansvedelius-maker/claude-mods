@@ -321,8 +321,13 @@ export const runTime = (ms: number) => {
 // gridline steps, from ten seconds to an hour
 const STEPS = [10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000]
 
-/** How wide the timeline is drawn, in CSS pixels, for a pane of `columns`. */
-export const timelineWidth = (columns: number) => Math.max(220, Math.min(900, Math.round(columns * 7)))
+/** How wide the timeline is drawn, in CSS pixels. The pane gives no pixel
+ * width, and its columns say too little of one to go by: a drawing wider than
+ * its slot is scaled down, text and all, and a narrower one is never scaled
+ * up. So it is drawn at one width that fits a pane of the size it shows in,
+ * and its text stays at the size it is written in. */
+export const TIMELINE_W = 560
+export const timelineWidth = (columns: number) => (columns < 60 ? 440 : TIMELINE_W)
 
 /** The timeline as one drawing, an annotated Gantt: a lane per job with its
  * bar from start to end on a shared clock, gridlines on round clock times,
@@ -334,29 +339,38 @@ export const timelineWidth = (columns: number) => Math.max(220, Math.min(900, Ma
  * seconds keeps the same drawing. */
 export const timelineSvg = (lanes: Lane[], now: number, width: number): string => {
   const W = width
-  const TOP = 14
+  // type sizes: a name, and the small print (run times, marks, the axis, the legend)
+  const BIG = 13
+  const SMALL = 11.5
   // each lane is its name on a line of its own, then its bar under it, so
   // long names cost no track width
-  const NAME = 13
-  const LANE = NAME + 17
-  const BAR = 12
-  const AXIS = 16
-  const LEGEND_ROW = 14
+  const NAME = 17
+  const BAR = 15
+  const LANE = NAME + BAR + 6
+  const AXIS = 20
+  const LEGEND_ROW = 18
   const x0 = 2
-  const trackW = W - x0 - 8
+  const trackW = W - x0 - 10
   const first = lanes.length ? Math.min(...lanes.map(l => l.start)) : now
-  const span = Math.max(60_000, now - first)
-  const ahead = Math.max(20_000, span * 0.2)
-  const last = now + ahead
+  const anyLive = lanes.some(l => l.end === null)
+  // room above the lanes for the word "now", which shows only while something runs
+  const TOP = anyLive ? 18 : 4
+  // with nothing running the clock ends just after the last job, so old bars
+  // keep the whole width instead of crowding to the left of "now"
+  const lastEnd = lanes.length ? Math.max(...lanes.map(l => l.end ?? now)) : now
+  const span = anyLive ? Math.max(60_000, now - first) : Math.max(10_000, lastEnd - first)
+  const ahead = anyLive ? Math.max(20_000, span * 0.2) : Math.max(2_000, span * 0.12)
+  const last = (anyLive ? now : lastEnd) + ahead
   const x = (t: number) => r1(x0 + ((Math.min(last, Math.max(first, t)) - first) / (last - first)) * trackW)
   const nowX = x(now)
   const endX = x(last)
   const dur = `${Math.round(ahead / 100) / 10}s`
   const bottom = TOP + lanes.length * LANE
-  // a name's room in characters, at about 6.4 pixels each
-  const chars = Math.max(6, Math.floor((W - 40) / 6.4))
+  // about how wide a string is drawn, at a size
+  const textW = (s: string, size = SMALL) => s.length * size * 0.56
+  // a name's room in characters
+  const chars = Math.max(6, Math.floor((W - 20) / (BIG * 0.56)))
   const clip = (s: string) => (s.length > chars ? s.slice(0, chars - 1) + '…' : s)
-  const textW = (s: string) => s.length * 6.2
   const move = (attr: string, from: number, to: number) =>
     `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur}" fill="freeze"/>`
 
@@ -365,26 +379,26 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
   ]
 
   // gridlines on round clock times, at least 64 px apart, each with its time
-  const step = STEPS.find(s => (s / (last - first)) * trackW >= 64) ?? STEPS[STEPS.length - 1]!
+  const step = STEPS.find(s => (s / (last - first)) * trackW >= 84) ?? STEPS[STEPS.length - 1]!
   const fmt = step < 60_000 ? hhmmss : hhmm
   for (let t = Math.ceil(first / step) * step; t <= last; t += step) {
     const gx = x(t)
     parts.push(`<line x1="${gx}" x2="${gx}" y1="${TOP - 2}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
-    if (gx - x0 > 14 && endX - gx > 14)
-      parts.push(`<text x="${gx}" y="${bottom + 12}" font-size="10" fill="${MUTED}" text-anchor="middle" ${FONT}>${fmt(t)}</text>`)
+    if (gx - x0 > 26 && endX - gx > 26)
+      parts.push(`<text x="${gx}" y="${bottom + 15}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" ${FONT}>${fmt(t)}</text>`)
   }
   parts.push(`<line x1="${x0}" x2="${endX}" y1="${bottom}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
 
   lanes.forEach((l, i) => {
     const y = TOP + i * LANE
     const by = y + NAME + 1
-    const mid = by + BAR / 2 + 4
+    const mid = by + BAR / 2 + SMALL * 0.36
     const color = safe(l.color, MUTED)
     const a = x(l.start)
     const isLive = l.end === null
     // the name starts where its bar starts, unless that would push it off the right
-    const nx = r1(Math.max(0, Math.min(a, W - textW(clip(l.label)) - 4)))
-    parts.push(`<text x="${nx}" y="${y + NAME - 2}" font-size="11.5" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
+    const nx = r1(Math.max(0, Math.min(a, W - textW(clip(l.label), BIG) - 4)))
+    parts.push(`<text x="${nx}" y="${y + NAME - 4}" font-size="${BIG}" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
     if (isLive) {
       const w = r1(Math.max(BAR, nowX - a))
       const to = r1(Math.max(BAR, endX - a))
@@ -394,7 +408,7 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
       // a soft light running along the live bar
       parts.push(`<rect x="${a - 30}" y="${by}" width="30" height="${BAR}" fill="url(#sh)" clip-path="url(#l${i})"><animate attributeName="x" from="${a - 30}" to="${endX}" dur="2.2s" repeatCount="indefinite"/></rect>`)
       // the running mark rides on the leading edge
-      parts.push(`<text x="${r1(a + w + 4)}" y="${mid}" font-size="12" fill="${color}" font-weight="600" ${FONT}>${RUN_GLYPH}${move('x', r1(a + w + 4), r1(a + to + 4))}</text>`)
+      parts.push(`<text x="${r1(a + w + 4)}" y="${mid}" font-size="${BIG}" fill="${color}" font-weight="600" ${FONT}>${RUN_GLYPH}${move('x', r1(a + w + 4), r1(a + to + 4))}</text>`)
     } else {
       const b = Math.max(a + BAR, x(l.end!))
       const w = r1(b - a)
@@ -403,16 +417,18 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
       parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}" opacity="0.55"/>`)
       // the run time inside the bar when it fits, else after the mark
       const inside = textW(time) + 10 <= w
-      if (inside) parts.push(`<text x="${r1(a + 5)}" y="${mid - 0.5}" font-size="10" fill="#18181b" ${FONT}>${time}</text>`)
-      parts.push(`<text x="${r1(b + 4)}" y="${mid}" font-size="11" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
+      if (inside) parts.push(`<text x="${r1(a + 6)}" y="${mid}" font-size="${SMALL}" fill="#18181b" ${FONT}>${time}</text>`)
+      parts.push(`<text x="${r1(b + 5)}" y="${mid}" font-size="${BIG}" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
     }
   })
 
-  // the moving "now" line over every lane, its word above them
-  parts.push(
-    `<line x1="${nowX}" x2="${nowX}" y1="${TOP - 2}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8">${move('x1', nowX, endX)}${move('x2', nowX, endX)}</line>`,
-    `<text x="${nowX}" y="${TOP - 4}" font-size="10" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now${move('x', nowX, endX)}</text>`,
-  )
+  // the moving "now" line over every lane, its word above them; with
+  // nothing running there is no now on the drawing
+  if (anyLive)
+    parts.push(
+      `<line x1="${nowX}" x2="${nowX}" y1="${TOP - 2}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8">${move('x1', nowX, endX)}${move('x2', nowX, endX)}</line>`,
+      `<text x="${nowX}" y="${TOP - 6}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now${move('x', nowX, endX)}</text>`,
+    )
 
   // the legend: the kinds in the drawing, then the marks that show
   const kinds = [...new Map(lanes.map(l => [l.kind, safe(l.color, MUTED)])).entries()]
@@ -423,14 +439,14 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
   // items wrap onto a new row where the pane is too narrow for them
   const items: { w: number; draw: (lx: number, ly: number) => string }[] = [
     ...kinds.map(([kind, c]) => ({
-      w: 13 + textW(kind),
-      draw: (lx: number, ly: number) => `<rect x="${lx}" y="${ly - 8}" width="9" height="9" rx="2" fill="${c}"/><text x="${lx + 13}" y="${ly}" font-size="10" fill="${MUTED}" ${FONT}>${xml(kind)}</text>`,
+      w: 16 + textW(kind),
+      draw: (lx: number, ly: number) => `<rect x="${lx}" y="${ly - 9.5}" width="11" height="11" rx="2.5" fill="${c}"/><text x="${lx + 16}" y="${ly}" font-size="${SMALL}" fill="${MUTED}" ${FONT}>${xml(kind)}</text>`,
     })),
     ...marks.map(([glyph, word]) => {
       const c = glyph === RUN_GLYPH ? MUTED : Object.values(MARK).find(m => m.glyph === glyph)!.color
       return {
-        w: 11 + textW(word),
-        draw: (lx: number, ly: number) => `<text x="${lx}" y="${ly}" font-size="10" fill="${c}" ${FONT}>${glyph}</text><text x="${lx + 11}" y="${ly}" font-size="10" fill="${MUTED}" ${FONT}>${word}</text>`,
+        w: 15 + textW(word),
+        draw: (lx: number, ly: number) => `<text x="${lx}" y="${ly}" font-size="${SMALL}" fill="${c}" ${FONT}>${glyph}</text><text x="${lx + 15}" y="${ly}" font-size="${SMALL}" fill="${MUTED}" ${FONT}>${word}</text>`,
       }
     }),
   ]
@@ -443,8 +459,8 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
       lx = legendX
       row++
     }
-    placed.push(item.draw(lx, bottom + AXIS + 12 + row * LEGEND_ROW))
-    lx += item.w + 12
+    placed.push(item.draw(lx, bottom + AXIS + 14 + row * LEGEND_ROW))
+    lx += item.w + 16
   }
   parts.push(...placed)
   const H = bottom + AXIS + (row + 1) * LEGEND_ROW + 4

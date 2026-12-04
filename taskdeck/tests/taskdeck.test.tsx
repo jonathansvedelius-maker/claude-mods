@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { clawdFrame } from '../hooks/live'
 import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, runTime, timelineSvg, timelineWidth, xml } from '../hooks/svg'
-import { activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
+import { svgSize, activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
 
 // loosely typed: the mount target's props (scroll, view) are the engine's to fill
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -368,6 +368,10 @@ test('a wide pane draws the timeline after the cards; a narrow one leaves it out
   // the desktop draws it as one Svg, its lanes named in the markup and the alt
   const wide = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...at(80) })
   const line = await svgBy(wide, /^Timeline/)
+  // the frame gets the drawing's own size, so a tall one is not shrunk to the default frame
+  const p = line?.props as { source?: string; width?: number; height?: number }
+  expect([p.width, p.height]).toEqual(svgSize(String(p.source)))
+  expect(p.height).toBeGreaterThan(0)
   expect(String((line?.props as { source?: string }).source)).toContain('>Vite</text>')
   expect(String((line?.props as { alt?: string }).alt)).toContain('Vite')
   await wide.unmount()
@@ -549,8 +553,14 @@ test('svg timeline: kind colours, status marks and run times, a live bar that gr
   expect(s).toMatch(/>\d\d:\d\d<\/text>/)
   for (const word of ['server', 'agent', 'shell', 'running', 'done', 'failed', 'stopped']) expect(s).toContain(`>${word}</text>`)
   expect(timelineSvg(lanes, now, 560)).toBe(timelineSvg(lanes, now, 560))
-  expect(timelineWidth(10)).toBe(220)
-  expect(timelineWidth(400)).toBe(900)
+  // one width whatever the columns say, so the text keeps its size; a little less in a small pane
+  expect(timelineWidth(54)).toBe(440)
+  expect(timelineWidth(80)).toBe(560)
+  expect(timelineWidth(400)).toBe(560)
+  // with nothing running there is no now line and no bar grows
+  const over = timelineSvg(lanes.filter(l => l.end !== null), now, 560)
+  expect(over).not.toContain('>now')
+  expect(over).not.toContain('<animate attributeName="width"')
   expect(runTime(42_000)).toBe('42s')
   expect(runTime(245_000)).toBe('4m 05s')
   expect(runTime(4_320_000)).toBe('1h 12m')

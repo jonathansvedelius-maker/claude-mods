@@ -43,7 +43,7 @@
 ║      One slim line above the prompt: how full the context window is,         ║
 ║      and a progress bar for the session's task list.                         ║
 ║                                                                              ║
-║ [03] TASKDECK  ............................... v2.2.0                        ║
+║ [03] TASKDECK  ............................... v2.2.1                        ║
 ║      Live, animated deck of background work: subagents, shells,              ║
 ║      dev servers, monitors. Context and cost per agent, server               ║
 ║      heartbeats, a timeline of who ran when. Clawd wears hats.               ║

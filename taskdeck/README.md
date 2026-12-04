@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.2.0                                                      ║
+║ VERSION      ...: 2.2.1                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -42,10 +42,10 @@
 ║   and a Stop button (runs TaskStop). Hover to see the whole command.         ║
 ║ * Done: one line per finished job (check = done, cross = failed, square =    ║
 ║   stopped), with run time and cost in columns that line up, and tools and    ║
-║   tokens too in a wide pane. A failure always goes first. Press a job's name ║
-║   to open it on its answer, its model and when it ended. When every agent    ║
-║   ran on the same model, the heading names it once. Clear removes them for   ║
-║   good, even agents the agent list still reports.                            ║
+║   tokens too in a wide pane. A failure always goes first. Press the ▸ before ║
+║   a job's name to open it on its answer, its model and when it ended. When   ║
+║   every agent ran on the same model, the heading names it once. Clear        ║
+║   removes them for good, even agents the agent list still reports.           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                    ░▒▓█ MORE THAN THE BUILT-IN LIST █▓▒░                     ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -53,8 +53,8 @@
 ║   becomes a line on its card ("> Reading register.tsx", "> Running npm       ║
 ║   test"), plus a count of tool calls.                                        ║
 ║ * The agent's answer and cost: when an agent finishes, its Done row shows    ║
-║   run time, tool count, tokens and cost; press it for the first line of its  ║
-║   answer.                                                                    ║
+║   run time, tool count, tokens and cost; press its ▸ for the first line of   ║
+║   its answer.                                                                ║
 ║ * Is the server alive? Every server with a port is pinged every 5 seconds:   ║
 ║   "responds 200 · 12 ms" or "no response on :PORT", so a dead server shows   ║
 ║   at once.                                                                   ║
@@ -80,12 +80,14 @@
 ║   while the job runs, breathes slowly while it waits, and blinks now and     ║
 ║   then. The propeller cap spins. On a failure he gets x-eyes and turns red;  ║
 ║   stopped, he turns grey.                                                    ║
-║ * The timeline is a single drawing: one bar per job on a shared clock, always ║
-║   in the colour of the job's kind (agent, shell, server, monitor). A finished ║
-║   bar ends in a mark (check = done, cross = failed, square = stopped) and says ║
-║   how long it ran. The clock runs a little past "now", so a live bar grows in ║
-║   real time, with a light sweeping along it and a ▸ on its leading edge, and a ║
-║   dashed "now" line moves along with it.                                     ║
+║ * The timeline is a single drawing: one bar per job on a shared clock,       ║
+║   always in the colour of the job's kind (agent, shell, server, monitor). A  ║
+║   finished bar ends in a mark (check = done, cross = failed, square =        ║
+║   stopped) and says how long it ran. While something runs, the clock runs a  ║
+║   little past "now", so a live bar grows in real time, with a light sweeping ║
+║   along it and a ▸ on its leading edge, and a dashed "now" line moves along  ║
+║   with it. Once nothing runs, the clock ends just after the last job, so the ║
+║   bars keep the whole width.                                                 ║
 ║ * Servers that respond get a heartbeat line; a server that does not gets a   ║
 ║   blinking red dashed line.                                                  ║
 ║ * Done jobs get a status mark: a green check that draws itself when the job  ║
@@ -196,10 +198,11 @@
 ║ * Ports are found heuristically and can be wrong, or missing.                ║
 ║ * On the terminal the timeline and spinners are drawn with text (heavy       ║
 ║   lines, dots, braille characters), not real graphics.                       ║
-║ * The timeline's width in pixels is estimated from the pane's columns, so it ║
-║   can come out a little narrower than the pane. A live bar can lag up to a   ║
-║   few seconds, because the clock is rounded so the drawing is not reloaded   ║
-║   on every redraw.                                                           ║
+║ * The pane gives no width in pixels, so the timeline is drawn 560 px wide    ║
+║   (440 in a small pane) and keeps its text at full size; in a wider pane it  ║
+║   does not stretch, in a narrower one it is scaled down. A live bar can lag  ║
+║   up to a few seconds, because the clock is rounded so the drawing is not    ║
+║   reloaded on every redraw.                                                  ║
 ║ * The pane opens at start even if another mod's pane is already open. A mod  ║
 ║   cannot see other mods' panes.                                              ║
 ╟──────────────────────────────────────────────────────────────────────────────╢

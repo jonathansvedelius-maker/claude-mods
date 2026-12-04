@@ -92,6 +92,12 @@ export const isLive = (t: Pick<Task, 'status'>) =>
 
 const lookOf = (t: Task): Look => (t.kind === 'shell' && t.port !== undefined ? 'server' : t.kind)
 
+/** The width and height an SVG of ours says it has. */
+export const svgSize = (source: string): [number, number] => {
+  const m = /^<svg[^>]*\swidth="([\d.]+)"\s+height="([\d.]+)"/.exec(source)
+  return m ? [Number(m[1]), Number(m[2])] : [0, 0]
+}
+
 const colorOf = (t: Task) => (isLive(t) ? KIND_COLOR[lookOf(t)] : STATUS_COLOR[t.status] ?? '#9ca3af')
 
 export const elapsed = (ms: number) => {
@@ -997,10 +1003,13 @@ export const register: Register = on => {
         <Box key={`done-${t.id}`} flexDirection="column">
           <Box flexDirection="row" gap={1}>
             {mark}
+            {/* the arrow is the control; the name is plain Text, which a surface cuts at
+                the edge, so a long name never pushes the columns out of the pane */}
+            <Button key={`open-${t.id}`} label={isOpen ? '▾' : '▸'} plain dimColor onPress={toggle} />
             <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
-              <Button key={`open-${t.id}`} plain dimColor={!isFail} onPress={toggle}>
-                <Text color={isFail ? 'error' : undefined} wrap="truncate-end">{isOpen ? '▾' : '▸'} {t.title}</Text>
-              </Button>
+              {isFail
+                ? <Text color="error" wrap="truncate-end">{t.title}</Text>
+                : <Text dimColor wrap="truncate-end">{t.title}</Text>}
             </Box>
             {col(ran, 8, 'time')}
             {showTools && col(x?.tools ? String(x.tools) : '–', 6, 'tools')}
@@ -1107,36 +1116,41 @@ export const register: Register = on => {
           <Box flexDirection="column">
             <Text dimColor bold>TIMELINE</Text>
             {Svg
-              ? (
-                <Svg
-                  key="timeline"
-                  // rounded so a redraw within the same few seconds keeps the drawing (and its animation) as it is
-                  source={timelineSvg(lanes, Math.floor(now / tick) * tick, timelineWidth(cols))}
-                  alt={`Timeline: ${lanes.map(l => l.label).join(', ')}`}
-                  isInteractive
-                />
-              )
+              ? (() => {
+                // rounded so a redraw within the same few seconds keeps the drawing (and its animation) as it is
+                const source = timelineSvg(lanes, Math.floor(now / tick) * tick, timelineWidth(cols))
+                // its own size, given: a frame left to size itself stops at about 150 px
+                // high and shrinks a taller drawing, text and all
+                const [tlW, tlH] = svgSize(source)
+                return (
+                  <Svg
+                    key="timeline"
+                    source={source}
+                    alt={`Timeline: ${lanes.map(l => l.label).join(', ')}`}
+                    width={tlW}
+                    height={tlH}
+                    isInteractive
+                  />
+                )
+              })()
               : Client && <Client key="timeline" module="./live.tsx" props={{ part: 'timeline', lanes, offset }} width="100%" />}
           </Box>
         )}
 
         {done.length > 0 && (
           <Box flexDirection="column">
-            <Box flexDirection="row" justifyContent="space-between">
+            {/* one row: the heading, Clear beside it, then the heads of the columns below */}
+            <Box flexDirection="row" gap={1}>
               <Box flexDirection="row" flexShrink={1} minWidth={0}>
                 <Text dimColor bold wrap="truncate-end">DONE · {done.length}{sharedModel ? ` · ${sharedModel}` : ''}</Text>
               </Box>
               <Button key="clear" label={isArmed === 'clear' ? `Sure? Clear ${done.length}` : 'Clear'} variant={isArmed === 'clear' ? 'primary' : undefined} plain dimColor={isArmed !== 'clear'} onPress={clear} />
+              <Box flexGrow={1} />
+              {!isNarrow && col('time', 8, 'h-time')}
+              {showTools && col('tools', 6, 'h-tools')}
+              {showTools && col('tokens', 7, 'h-tok')}
+              {showCost && col('cost', 7, 'h-cost')}
             </Box>
-            {!isNarrow && (
-              <Box flexDirection="row" gap={1}>
-                <Box flexGrow={1} />
-                {col('time', 8, 'h-time')}
-                {showTools && col('tools', 6, 'h-tools')}
-                {showTools && col('tokens', 7, 'h-tok')}
-                {showCost && col('cost', 7, 'h-cost')}
-              </Box>
-            )}
             {shown.map(row)}
             {done.length > 5 && (
               <Button key="more" label={isAll ? 'Show fewer' : `Show ${Math.min(done.length, 30) - 5} more`} plain dimColor onPress={() => update($, showAll, v => !v)} />
