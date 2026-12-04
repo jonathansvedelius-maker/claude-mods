@@ -7,7 +7,20 @@ import type { ClientSurface } from 'claude-code'
 // font, so the mascots are grids of coloured Boxes and the timeline's bars
 // are Boxes sized in percent.
 
-type Lane = { label: string; color: string; start: number; end: number | null }
+type Lane = {
+  label: string
+  kind: string
+  color: string
+  start: number
+  end: number | null
+  mark?: 'done' | 'failed' | 'stopped'
+}
+/** How a finished bar ended, as the mark after it. */
+const MARK = {
+  done: ['✓', '#4ade80'],
+  failed: ['✕', '#f87171'],
+  stopped: ['■', '#9ca3af'],
+} as const
 
 export type Hat =
   | 'hardhat' | 'explorer' | 'tophat' | 'wizard' | 'detective'
@@ -136,15 +149,17 @@ export default function Live(props: Props, surface: ClientSurface<number>) {
   // timeline: one lane per task, label then a track the bar sits on
   const first = Math.min(...props.lanes.map(l => l.start))
   const span = Math.max(60_000, now - first)
-  const pct = (ms: number) => Math.max(0, Math.min(100, ((ms - first) / span) * 100))
+  // 96 % of the track, so the mark after a bar that reaches now still fits
+  const pct = (ms: number) => Math.max(0, Math.min(96, ((ms - first) / span) * 96))
   const labelW = Math.max(8, Math.min(18, Math.floor((surface.columns || 40) * 0.36)))
 
   return (
     <Box flexDirection="column">
       {props.lanes.map(l => {
         // whole percents: a fraction is no width a Box takes
-        const a = Math.min(98, Math.round(pct(l.start)))
-        const b = Math.min(100, Math.max(a + 2, Math.round(pct(l.end ?? now))))
+        const a = Math.min(94, Math.round(pct(l.start)))
+        const b = Math.min(96, Math.max(a + 2, Math.round(pct(l.end ?? now))))
+        const [glyph, markColor] = l.end === null ? ['▸', l.color] : MARK[l.mark ?? 'done']
         return (
           <Box flexDirection="row" gap={1}>
             <Box width={labelW} flexShrink={0}>
@@ -153,6 +168,7 @@ export default function Live(props: Props, surface: ClientSurface<number>) {
             <Box flexDirection="row" flexGrow={1} height={1}>
               {a > 0 && <Box width={`${a}%`} height={1} />}
               <Box width={`${b - a}%`} height={1} backgroundColor={l.color} />
+              <Text color={markColor} bold>{glyph}</Text>
             </Box>
           </Box>
         )

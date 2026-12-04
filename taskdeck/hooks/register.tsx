@@ -22,6 +22,7 @@ import {
   timelineSvg,
   timelineWidth,
 } from './svg'
+import type { Lane } from './svg'
 
 const PANE = 'taskdeck'
 const TITLE = 'Background jobs'
@@ -999,7 +1000,16 @@ export const register: Register = on => {
     const lanes = [...live, ...done.slice(0, Math.max(0, 6 - live.length))]
       .slice(0, 6)
       .sort((a, b) => a.startedAt - b.startedAt)
-      .map(t => ({ label: t.title, color: colorOf(t), start: t.startedAt, end: isLive(t) ? null : t.endedAt ?? now }))
+      .map((t): Lane => ({
+        label: t.title,
+        kind: KIND_LABEL[lookOf(t)].toLowerCase(),
+        // the kind's colour, live or not; how it ended is the mark
+        color: KIND_COLOR[lookOf(t)],
+        start: t.startedAt,
+        end: isLive(t) ? null : t.endedAt ?? now,
+        // left out while live: a Client's props hold no undefined
+        ...(isLive(t) ? {} : { mark: t.status === 'failed' ? 'failed' : t.status === 'killed' ? 'stopped' : 'done' }),
+      }))
 
     // the timeline's clock step: a twentieth of what it spans, 5 s to a minute
     const laneStart = lanes.length ? Math.min(...lanes.map(l => l.start)) : now

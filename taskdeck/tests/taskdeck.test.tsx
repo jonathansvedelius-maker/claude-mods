@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { clawdFrame } from '../hooks/live'
-import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, timelineSvg, timelineWidth, xml } from '../hooks/svg'
+import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, runTime, timelineSvg, timelineWidth, xml } from '../hooks/svg'
 import { activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
 
 // loosely typed: the mount target's props (scroll, view) are the engine's to fill
@@ -523,23 +523,37 @@ test('svg Clawd: walks and blinks while running, breathes while waiting, still w
   expect(clawdSvg('chef', 'run')).toBe(clawdSvg('chef', 'run'))
 })
 
-test('svg timeline: a live bar grows past now in real time, a finished one stands, labels are escaped', async () => {
+test('svg timeline: kind colours, status marks and run times, a live bar that grows, labels escaped', async () => {
   const now = 1_700_000_600_000
   const lanes = [
-    { label: 'Vite <dev> & "co"', color: '#38bdf8', start: now - 300_000, end: null },
-    { label: 'Granska', color: '#4ade80', start: now - 500_000, end: now - 200_000 },
-    { label: 'x', color: 'red" onload="y', start: now - 100_000, end: now - 50_000 },
+    { label: 'Vite <dev> & "co"', kind: 'server', color: '#38bdf8', start: now - 300_000, end: null },
+    { label: 'Granska', kind: 'agent', color: '#a78bfa', start: now - 500_000, end: now - 200_000, mark: 'done' as const },
+    { label: 'Plan', kind: 'agent', color: '#a78bfa', start: now - 420_000, end: now - 380_000, mark: 'failed' as const },
+    { label: 'x', kind: 'shell', color: 'red" onload="y', start: now - 100_000, end: now - 50_000, mark: 'stopped' as const },
   ]
   const s = timelineSvg(lanes, now, timelineWidth(80))
   expect(s).toContain('Vite &lt;dev&gt; &amp; &quot;co&quot;')
   expect(s).not.toContain('onload')
-  // the live bar and its glow grow linearly; the "now" line moves with them
+  // the live bar grows (with its clip) and its ▸ rides along; the "now" line moves with them
   expect((s.match(/attributeName="width"/g) ?? []).length).toBe(2)
+  expect(s).toMatch(/>▸<animate attributeName="x"/)
   expect(s).toContain('>now<animate attributeName="x"')
-  expect(s).toContain('opacity="0.8"')
+  // finished bars keep their kind's colour, faded, and say how they ended and how long they ran
+  expect(s).toContain('fill="#a78bfa" opacity="0.55"')
+  expect(s).toContain('5m 00s')
+  expect(s).toContain('>✓')
+  expect(s).toContain('fill="#f87171" font-weight="600" font-family')
+  expect(s).toContain('40s')
+  expect(s).toContain('>■')
+  // gridlines on round clock times, and a legend for the kinds and marks shown
+  expect(s).toMatch(/>\d\d:\d\d<\/text>/)
+  for (const word of ['server', 'agent', 'shell', 'running', 'done', 'failed', 'stopped']) expect(s).toContain(`>${word}</text>`)
   expect(timelineSvg(lanes, now, 560)).toBe(timelineSvg(lanes, now, 560))
   expect(timelineWidth(10)).toBe(220)
   expect(timelineWidth(400)).toBe(900)
+  expect(runTime(42_000)).toBe('42s')
+  expect(runTime(245_000)).toBe('4m 05s')
+  expect(runTime(4_320_000)).toBe('1h 12m')
   expect(xml(`a<b>&"'`)).toBe('a&lt;b&gt;&amp;&quot;&apos;')
 })
 

@@ -284,77 +284,169 @@ export const statusSvg = (status: 'completed' | 'failed' | 'killed', fresh: bool
 
 // ---------------------------------------------------------------- timeline
 
-export type Lane = { label: string; color: string; start: number; end: number | null }
+/** One job on the timeline. `color` is its kind's colour and never changes;
+ * how a finished job ended is `mark`, drawn at the end of its bar. */
+export type Lane = {
+  label: string
+  kind: string
+  color: string
+  start: number
+  end: number | null
+  mark?: 'done' | 'failed' | 'stopped'
+}
 
+const MARK: Record<NonNullable<Lane['mark']>, { glyph: string; color: string; word: string }> = {
+  done: { glyph: '✓', color: '#4ade80', word: 'done' },
+  failed: { glyph: '✕', color: '#f87171', word: 'failed' },
+  stopped: { glyph: '■', color: '#9ca3af', word: 'stopped' },
+}
+const RUN_GLYPH = '▸'
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
 const hhmm = (ms: number) => {
   const d = new Date(ms)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
+const hhmmss = (ms: number) => `${hhmm(ms)}:${pad2(new Date(ms).getSeconds())}`
+
+/** A run time, short: 42s, 4m 05s, 1h 12m. */
+export const runTime = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m ${pad2(s % 60)}s`
+  return `${Math.floor(m / 60)}h ${pad2(m % 60)}m`
+}
+
+// gridline steps, from ten seconds to an hour
+const STEPS = [10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000]
 
 /** How wide the timeline is drawn, in CSS pixels, for a pane of `columns`. */
 export const timelineWidth = (columns: number) => Math.max(220, Math.min(900, Math.round(columns * 7)))
 
-/** The timeline as one drawing: a lane per job, its bar from start to end on a
- * shared clock. The clock runs on past now, so a live bar keeps growing in
- * real time (SMIL, linear) until a redraw rescales it, with a "now" line that
- * moves along with it. `now` is best rounded by the caller, so a redraw
- * within the same few seconds keeps the same drawing. */
+/** The timeline as one drawing, an annotated Gantt: a lane per job with its
+ * bar from start to end on a shared clock, gridlines on round clock times,
+ * the colour of the job's kind, and for a finished job a status mark and its
+ * run time. The clock runs on past now, so a live bar keeps growing in real
+ * time (SMIL, linear) until a redraw rescales it; its ▸ mark and the "now"
+ * line move with it. A legend names the kinds and marks in the drawing.
+ * `now` is best rounded by the caller, so a redraw within the same few
+ * seconds keeps the same drawing. */
 export const timelineSvg = (lanes: Lane[], now: number, width: number): string => {
   const W = width
-  const LANE = 16
-  const BAR = 8
+  const TOP = 14
+  // each lane is its name on a line of its own, then its bar under it, so
+  // long names cost no track width
+  const NAME = 13
+  const LANE = NAME + 17
+  const BAR = 12
   const AXIS = 16
-  const H = lanes.length * LANE + AXIS
-  const labelW = Math.round(Math.min(160, W * 0.32))
-  const x0 = labelW + 8
-  const trackW = W - x0 - 6
+  const LEGEND_ROW = 14
+  const x0 = 2
+  const trackW = W - x0 - 8
   const first = lanes.length ? Math.min(...lanes.map(l => l.start)) : now
   const span = Math.max(60_000, now - first)
-  const ahead = Math.max(30_000, span * 0.25)
+  const ahead = Math.max(20_000, span * 0.2)
   const last = now + ahead
   const x = (t: number) => r1(x0 + ((Math.min(last, Math.max(first, t)) - first) / (last - first)) * trackW)
   const nowX = x(now)
   const endX = x(last)
   const dur = `${Math.round(ahead / 100) / 10}s`
-  // a label's room in characters, at about six pixels each
-  const chars = Math.max(6, Math.floor(labelW / 6.2))
+  const bottom = TOP + lanes.length * LANE
+  // a name's room in characters, at about 6.4 pixels each
+  const chars = Math.max(6, Math.floor((W - 40) / 6.4))
   const clip = (s: string) => (s.length > chars ? s.slice(0, chars - 1) + '…' : s)
+  const textW = (s: string) => s.length * 6.2
+  const move = (attr: string, from: number, to: number) =>
+    `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur}" fill="freeze"/>`
 
   const parts: string[] = [
     '<defs><linearGradient id="sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>',
   ]
+
+  // gridlines on round clock times, at least 64 px apart, each with its time
+  const step = STEPS.find(s => (s / (last - first)) * trackW >= 64) ?? STEPS[STEPS.length - 1]!
+  const fmt = step < 60_000 ? hhmmss : hhmm
+  for (let t = Math.ceil(first / step) * step; t <= last; t += step) {
+    const gx = x(t)
+    parts.push(`<line x1="${gx}" x2="${gx}" y1="${TOP - 2}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
+    if (gx - x0 > 14 && endX - gx > 14)
+      parts.push(`<text x="${gx}" y="${bottom + 12}" font-size="10" fill="${MUTED}" text-anchor="middle" ${FONT}>${fmt(t)}</text>`)
+  }
+  parts.push(`<line x1="${x0}" x2="${endX}" y1="${bottom}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
+
   lanes.forEach((l, i) => {
-    const y = i * LANE
-    const by = y + (LANE - BAR) / 2
+    const y = TOP + i * LANE
+    const by = y + NAME + 1
+    const mid = by + BAR / 2 + 4
     const color = safe(l.color, MUTED)
     const a = x(l.start)
     const isLive = l.end === null
-    const b = isLive ? nowX : Math.max(a + BAR, x(l.end!))
-    parts.push(`<text x="0" y="${y + LANE / 2 + 4}" font-size="11" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
-    parts.push(`<rect x="${x0}" y="${by}" width="${trackW}" height="${BAR}" rx="${BAR / 2}" fill="${TRACK}" opacity="0.5"/>`)
+    // the name starts where its bar starts, unless that would push it off the right
+    const nx = r1(Math.max(0, Math.min(a, W - textW(clip(l.label)) - 4)))
+    parts.push(`<text x="${nx}" y="${y + NAME - 2}" font-size="11.5" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
     if (isLive) {
-      const w = r1(Math.max(BAR, b - a))
-      const grow = `<animate attributeName="width" from="${w}" to="${r1(Math.max(BAR, endX - a))}" dur="${dur}" fill="freeze"/>`
-      parts.push(`<clipPath id="l${i}"><rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="${BAR / 2}">${grow}</rect></clipPath>`)
-      parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="${BAR / 2}" fill="${color}">${grow}</rect>`)
+      const w = r1(Math.max(BAR, nowX - a))
+      const to = r1(Math.max(BAR, endX - a))
+      const grow = `<animate attributeName="width" from="${w}" to="${to}" dur="${dur}" fill="freeze"/>`
+      parts.push(`<clipPath id="l${i}"><rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4">${grow}</rect></clipPath>`)
+      parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}">${grow}</rect>`)
       // a soft light running along the live bar
       parts.push(`<rect x="${a - 30}" y="${by}" width="30" height="${BAR}" fill="url(#sh)" clip-path="url(#l${i})"><animate attributeName="x" from="${a - 30}" to="${endX}" dur="2.2s" repeatCount="indefinite"/></rect>`)
-      // the bar's leading edge glows
-      parts.push(`<circle cx="${r1(a + w - BAR / 2)}" cy="${by + BAR / 2}" r="${BAR / 2 + 1.5}" fill="${color}" opacity="0.35"><animate attributeName="cx" from="${r1(a + w - BAR / 2)}" to="${r1(Math.max(a + BAR, endX) - BAR / 2)}" dur="${dur}" fill="freeze"/><animate attributeName="r" values="${BAR / 2};${BAR / 2 + 3};${BAR / 2}" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.45;0.05;0.45" dur="1.4s" repeatCount="indefinite"/></circle>`)
+      // the running mark rides on the leading edge
+      parts.push(`<text x="${r1(a + w + 4)}" y="${mid}" font-size="12" fill="${color}" font-weight="600" ${FONT}>${RUN_GLYPH}${move('x', r1(a + w + 4), r1(a + to + 4))}</text>`)
     } else {
-      parts.push(`<rect x="${a}" y="${by}" width="${r1(b - a)}" height="${BAR}" rx="${BAR / 2}" fill="${color}" opacity="0.8"/>`)
+      const b = Math.max(a + BAR, x(l.end!))
+      const w = r1(b - a)
+      const time = runTime(l.end! - l.start)
+      const m = MARK[l.mark ?? 'done']
+      parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}" opacity="0.55"/>`)
+      // the run time inside the bar when it fits, else after the mark
+      const inside = textW(time) + 10 <= w
+      if (inside) parts.push(`<text x="${r1(a + 5)}" y="${mid - 0.5}" font-size="10" fill="#18181b" ${FONT}>${time}</text>`)
+      parts.push(`<text x="${r1(b + 4)}" y="${mid}" font-size="11" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
     }
   })
 
-  // the moving "now" line over every lane, and the axis under them
-  const top = 0
-  const bottom = lanes.length * LANE
-  const move = (attr: string, from: number, to: number) =>
-    `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur}" fill="freeze"/>`
+  // the moving "now" line over every lane, its word above them
   parts.push(
-    `<line x1="${nowX}" x2="${nowX}" y1="${top}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8">${move('x1', nowX, endX)}${move('x2', nowX, endX)}</line>`,
-    `<text x="${x0}" y="${H - 3}" font-size="10" fill="${MUTED}" ${FONT}>${hhmm(first)}</text>`,
-    `<text x="${nowX}" y="${H - 3}" font-size="10" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now${move('x', nowX, endX)}</text>`,
+    `<line x1="${nowX}" x2="${nowX}" y1="${TOP - 2}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8">${move('x1', nowX, endX)}${move('x2', nowX, endX)}</line>`,
+    `<text x="${nowX}" y="${TOP - 4}" font-size="10" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now${move('x', nowX, endX)}</text>`,
   )
+
+  // the legend: the kinds in the drawing, then the marks that show
+  const kinds = [...new Map(lanes.map(l => [l.kind, safe(l.color, MUTED)])).entries()]
+  const marks: [string, string][] = []
+  if (lanes.some(l => l.end === null)) marks.push([RUN_GLYPH, 'running'])
+  for (const k of ['done', 'failed', 'stopped'] as const)
+    if (lanes.some(l => l.end !== null && (l.mark ?? 'done') === k)) marks.push([MARK[k].glyph, MARK[k].word])
+  // items wrap onto a new row where the pane is too narrow for them
+  const items: { w: number; draw: (lx: number, ly: number) => string }[] = [
+    ...kinds.map(([kind, c]) => ({
+      w: 13 + textW(kind),
+      draw: (lx: number, ly: number) => `<rect x="${lx}" y="${ly - 8}" width="9" height="9" rx="2" fill="${c}"/><text x="${lx + 13}" y="${ly}" font-size="10" fill="${MUTED}" ${FONT}>${xml(kind)}</text>`,
+    })),
+    ...marks.map(([glyph, word]) => {
+      const c = glyph === RUN_GLYPH ? MUTED : Object.values(MARK).find(m => m.glyph === glyph)!.color
+      return {
+        w: 11 + textW(word),
+        draw: (lx: number, ly: number) => `<text x="${lx}" y="${ly}" font-size="10" fill="${c}" ${FONT}>${glyph}</text><text x="${lx + 11}" y="${ly}" font-size="10" fill="${MUTED}" ${FONT}>${word}</text>`,
+      }
+    }),
+  ]
+  const legendX = x0
+  let lx = legendX
+  let row = 0
+  const placed: string[] = []
+  for (const item of items) {
+    if (lx > legendX && lx + item.w > W) {
+      lx = legendX
+      row++
+    }
+    placed.push(item.draw(lx, bottom + AXIS + 12 + row * LEGEND_ROW))
+    lx += item.w + 12
+  }
+  parts.push(...placed)
+  const H = bottom + AXIS + (row + 1) * LEGEND_ROW + 4
   return svg(W, H, parts.join(''))
 }

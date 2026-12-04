@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.0.2                                                      ║
+║ VERSION      ...: 2.1.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -35,7 +35,8 @@
 ║                                                                              ║
 ║ * Stats row: how many agents and servers are active, plus shells and         ║
 ║   monitors once any have run this session.                                   ║
-║ * Timeline: up to six jobs as bars, from the first start up to "now".        ║
+║ * Timeline: up to six jobs as bars on a shared clock, each name on its own   ║
+║   line above its bar, with gridlines on round clock times and a legend.      ║
 ║ * Active cards: spinner, title, how long the job has run, kind and status, a ║
 ║   localhost:PORT link when a port was found, the last line the job printed,  ║
 ║   and a Stop button (runs TaskStop). Hover to see the whole command.         ║
@@ -75,11 +76,12 @@
 ║   while the job runs, breathes slowly while it waits, and blinks now and     ║
 ║   then. The propeller cap spins. On a failure he gets x-eyes and turns red;  ║
 ║   stopped, he turns grey.                                                    ║
-║ * The timeline is a single drawing: one bar per job on a shared clock. The   ║
-║   clock runs a little past "now", so a live bar grows in real time, with a   ║
-║   light sweeping along it and a glowing leading edge, and a dashed "now"     ║
-║   line moves along with it. Finished bars stand still in their status        ║
-║   colour.                                                                    ║
+║ * The timeline is a single drawing: one bar per job on a shared clock, always ║
+║   in the colour of the job's kind (agent, shell, server, monitor). A finished ║
+║   bar ends in a mark (check = done, cross = failed, square = stopped) and says ║
+║   how long it ran. The clock runs a little past "now", so a live bar grows in ║
+║   real time, with a light sweeping along it and a ▸ on its leading edge, and a ║
+║   dashed "now" line moves along with it.                                     ║
 ║ * Servers that respond get a heartbeat line; a server that does not gets a   ║
 ║   blinking red dashed line.                                                  ║
 ║ * Done jobs get a status mark: a green check that draws itself when the job  ║

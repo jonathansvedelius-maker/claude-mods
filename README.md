@@ -43,10 +43,10 @@
 ║      One slim line above the prompt: how full the context window is,         ║
 ║      and a progress bar for the session's task list.                         ║
 ║                                                                              ║
-║ [03] TASKDECK  ............................... v2.0.2                        ║
+║ [03] TASKDECK  ............................... v2.1.0                        ║
 ║      Live, animated deck of background work: subagents, shells,              ║
 ║      dev servers, monitors. Context and cost per agent, server               ║
-║      heartbeats, a timeline. Clawd wears hats.                               ║
+║      heartbeats, a timeline of who ran when. Clawd wears hats.               ║
 ║                                                                              ║
 ║ [04] ENV-PREFLIGHT  .......................... v1.2.0                        ║
 ║      Lights above the prompt for your own environments: reachable,           ║
