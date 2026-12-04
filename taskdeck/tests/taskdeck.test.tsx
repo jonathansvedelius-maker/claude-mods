@@ -573,6 +573,44 @@ test('svg marks: a beating pulse or a flat line, a check that draws once, an orb
   expect((orbit.match(/<circle /g) ?? []).length).toBe(5)
 })
 
+test('done: a failure goes first, numbers sit in columns, pressing a name opens its details', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  let n = 0
+  on('tool.call', { tool: 'Bash' }, () => {
+    n++
+    return { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `s${n}` }, text: `Command running in background with ID: s${n}.` }
+  })
+  on('tool.call', { tool: 'TaskStop' }, () => ({ result: { message: 'stopped', task_id: 's2', task_type: 'local_bash' }, text: 'stopped' }))
+  await $.tool.call({ tool: 'Bash', command: 'npm run lint', description: 'Lint', run_in_background: true })
+  await $.tool.call({ tool: 'Bash', command: 'npm run build', description: 'Build', run_in_background: true })
+  // the lint fails first, the build is stopped after it: the latest ends on top, but a failure goes above it
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: '<task-notification>\n<task-id>s1</task-id>\n<status>failed</status>\n</task-notification>' }] } } as never)
+  await $.tool.call({ tool: 'TaskStop', task_id: 's2' })
+
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  const names = (await ui.findAll({ type: 'Button' })).map(b => (b as { key?: string }).key).filter(k => String(k).startsWith('open-'))
+  expect(names).toEqual(['open-s1', 'open-s2'])
+  // the column heads, and a dash where a shell has no cost
+  expect(await ui.find({ type: 'Text', text: 'cost' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '–' })).toBeDefined()
+  // closed, a row says no more than its line; opened, its kind and when it ended
+  expect(await ui.find({ type: 'Text', text: /stopped \d\d:\d\d/ })).toBe(undefined)
+  await ui.press({ key: 'open-s2' })
+  expect(await ui.find({ type: 'Text', text: /Shell · stopped \d\d:\d\d/ })).toBeDefined()
+  // one open at a time, and a second press closes it
+  await ui.press({ key: 'open-s1' })
+  expect(await ui.find({ type: 'Text', text: /stopped \d\d:\d\d/ })).toBe(undefined)
+  expect(await ui.find({ type: 'Text', text: /failed \d\d:\d\d/ })).toBeDefined()
+  await ui.press({ key: 'open-s1' })
+  expect(await ui.find({ type: 'Text', text: /failed \d\d:\d\d/ })).toBe(undefined)
+  await ui.unmount()
+
+  // the terminal draws the same rows, without the cost column when narrow
+  const narrow = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...PANE, props: { ...PANE.props, bodyColumns: 40 } })
+  expect(await narrow.find({ type: 'Button', key: 'open-s1' })).toBeDefined()
+  expect(await narrow.find({ type: 'Text', text: 'cost' })).toBe(undefined)
+})
+
 test('desktop pane: a server beats, a finished row gets its mark, an empty pane shows Clawd waiting', async ($, on) => {
   mock.clock(on, { now: 1_700_000_000_000 })
   on('tool.call', { tool: 'Bash' }, () => bgShell)

@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.1.0                                                      ║
+║ VERSION      ...: 2.2.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -40,17 +40,21 @@
 ║ * Active cards: spinner, title, how long the job has run, kind and status, a ║
 ║   localhost:PORT link when a port was found, the last line the job printed,  ║
 ║   and a Stop button (runs TaskStop). Hover to see the whole command.         ║
-║ * Done: the most recently finished jobs (check = done, cross = failed,       ║
-║   square = stopped) with their run time. Clear removes them for good, even   ║
-║   agents the agent list still reports.                                       ║
+║ * Done: one line per finished job (check = done, cross = failed, square =    ║
+║   stopped), with run time and cost in columns that line up, and tools and    ║
+║   tokens too in a wide pane. A failure always goes first. Press a job's name ║
+║   to open it on its answer, its model and when it ended. When every agent    ║
+║   ran on the same model, the heading names it once. Clear removes them for   ║
+║   good, even agents the agent list still reports.                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                    ░▒▓█ MORE THAN THE BUILT-IN LIST █▓▒░                     ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ * What the agent is doing right now: every tool call in the agent's loop     ║
 ║   becomes a line on its card ("> Reading register.tsx", "> Running npm       ║
 ║   test"), plus a count of tool calls.                                        ║
-║ * The agent's answer and cost: when an agent finishes, Done shows the first  ║
-║   line of its answer, run time, tool count and tokens.                       ║
+║ * The agent's answer and cost: when an agent finishes, its Done row shows    ║
+║   run time, tool count, tokens and cost; press it for the first line of its  ║
+║   answer.                                                                    ║
 ║ * Is the server alive? Every server with a port is pinged every 5 seconds:   ║
 ║   "responds 200 · 12 ms" or "no response on :PORT", so a dead server shows   ║
 ║   at once.                                                                   ║
@@ -130,8 +134,8 @@
 ║   columns cards sit two abreast.                                             ║
 ║ * Safe buttons: Stop and Clear want two presses ("Sure? Stop", "Sure? Clear  ║
 ║   3"). Done shows 5 jobs; "Show N more" shows the rest (up to 30). A failed  ║
-║   job stays in red text among the finished ones, and "waiting"/"idle" show   ║
-║   in yellow on the cards.                                                    ║
+║   job goes to the top of Done in red text, and "waiting"/"idle" show in      ║
+║   yellow on the cards.                                                       ║
 ║ * The band above the prompt shows a short row (spinner, count per kind,      ║
 ║   ports, a Show button) while anything runs. The row goes under whatever     ║
 ║   other mods draw in the band, so nothing is hidden. During a survey it      ║

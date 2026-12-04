@@ -36,6 +36,8 @@ const schedules = atom({ plugin: 'taskdeck', key: 'schedules' } as const, [])
 const armed = atom({ plugin: 'taskdeck', key: 'armed' } as const, null)
 const showAll = atom({ plugin: 'taskdeck', key: 'showAll' } as const, false)
 const meters = atom({ plugin: 'taskdeck', key: 'meters' } as const, {})
+/** The finished row that is open, showing its answer and details. */
+const openDone = atom({ plugin: 'taskdeck', key: 'openDone' } as const, null)
 
 /** How long after a change a meter still plays its grow animation. */
 const ANIM_MS = 1500
@@ -710,11 +712,14 @@ export const register: Register = on => {
     const now = await $.clock.now()
     const offset = now - Date.now()
     const live = list.filter(isLive).sort((a, b) => b.startedAt - a.startedAt)
-    const done = list.filter(t => !isLive(t)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    // the latest first, though a failure goes above them all: it is the row to read
+    const byEnd = list.filter(t => !isLive(t)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    const done = [...byEnd.filter(t => t.status === 'failed'), ...byEnd.filter(t => t.status !== 'failed')]
     const more = (await read($, extra)) as Record<string, Extra>
     const planned = (await read($, schedules)) as Schedule[]
     const isArmed = (await read($, armed)) as string | null
     const isAll = (await read($, showAll)) as boolean
+    const opened = (await read($, openDone)) as string | null
     const seen = (await read($, meters)) as Record<string, { pct: number; from: number; at: number }>
 
     // Width classes: narrow drops the mascots and the timeline and packs each
@@ -765,6 +770,7 @@ export const register: Register = on => {
         update($, dismissed, ids => [...ids, ...done.map(t => t.id)].slice(-500)),
         update($, tasks, l => l.filter(isLive)),
         update($, showAll, () => false),
+        update($, openDone, () => null),
       ])
       $.ui.toast(`Cleared ${done.length} finished ${done.length === 1 ? 'job' : 'jobs'}`)
     }
@@ -939,15 +945,33 @@ export const register: Register = on => {
       ))
     }
 
+    // Done: one line a job, its numbers in columns that line up; pressing the
+    // name opens the row on its answer and the rest of what is known.
+    const modelOf = (t: Task) => {
+      const x = more[t.id]
+      return x?.model ? prettyModel(x.model) + (x.effort ? ` ${x.effort}` : '') : undefined
+    }
+    const doneAgents = done.filter(t => t.kind === 'agent')
+    const doneModels = [...new Set(doneAgents.map(modelOf).filter(Boolean))]
+    // one model for every finished agent: the heading says it once
+    const sharedModel = doneModels.length === 1 && doneAgents.every(t => modelOf(t) !== undefined) ? doneModels[0] : undefined
+    const showTools = isWide
+    const showCost = !isNarrow
+    const col = (text: string, width: number, key: string, dim = true) => (
+      <Box key={key} width={width} flexShrink={0} justifyContent="flex-end">
+        <Text dimColor={dim} color={text === '–' ? 'subtle' : undefined}>{text}</Text>
+      </Box>
+    )
+    const atClock = (ms: number) => {
+      const d = new Date(ms)
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    }
+
     const row = (t: Task) => {
       const x = more[t.id]
       const ran = elapsed((t.endedAt ?? now) - t.startedAt)
-      const facts = [
-        x?.tools ? `${x.tools} ${x.tools === 1 ? 'tool' : 'tools'}` : undefined,
-        x?.tokens ? `${tokens(x.tokens)} tok` : undefined,
-        x?.costUsd ? `≈${fmtCost(x.costUsd)}` : undefined,
-        x?.model ? prettyModel(x.model) + (x.effort ? ` ${x.effort}` : '') : undefined,
-      ].filter(Boolean)
+      const isOpen = opened === t.id
+      const isFail = t.status === 'failed'
       // a mark that just arrived plays in once: the ring pops, the check draws
       const isFresh = t.endedAt !== undefined && now - t.endedAt < ANIM_MS
       const ended = t.status === 'failed' || t.status === 'killed' ? t.status : 'completed'
@@ -958,26 +982,35 @@ export const register: Register = on => {
           </Box>
         )
         : <Text color={colorOf(t)}>{STATUS_GLYPH[t.status] ?? '•'}</Text>
+      const toggle = () => update($, openDone, id => (id === t.id ? null : t.id))
+      const model = modelOf(t)
+      const details = [
+        t.kind === 'agent' ? undefined : KIND_LABEL[lookOf(t)],
+        x?.tools && !showTools ? `${x.tools} ${x.tools === 1 ? 'tool' : 'tools'}` : undefined,
+        x?.tokens && !showTools ? `${tokens(x.tokens)} tok` : undefined,
+        x?.costUsd && !showCost ? `≈${fmtCost(x.costUsd)}` : undefined,
+        model && model !== sharedModel ? model : undefined,
+        t.endedAt !== undefined ? `${STATUS_LABEL[t.status]} ${atClock(t.endedAt)}` : STATUS_LABEL[t.status],
+      ].filter(Boolean)
+      const said = x?.answer ?? (isFail || t.kind !== 'agent' ? t.lastLine : undefined)
       return (
         <Box key={`done-${t.id}`} flexDirection="column">
           <Box flexDirection="row" gap={1}>
             {mark}
-            <Box flexGrow={1} flexShrink={1}>
-              {/* a failure keeps its colour: it is the one row to read */}
-              {t.status === 'failed'
-                ? <Text color="error" wrap="truncate-end">{t.title}</Text>
-                : <Text dimColor wrap="truncate-end">{t.title}</Text>}
+            <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+              <Button key={`open-${t.id}`} plain dimColor={!isFail} onPress={toggle}>
+                <Text color={isFail ? 'error' : undefined} wrap="truncate-end">{isOpen ? '▾' : '▸'} {t.title}</Text>
+              </Button>
             </Box>
-            <Text dimColor>{isNarrow ? ran : [ran, ...facts].join(' · ')}</Text>
+            {col(ran, 8, 'time')}
+            {showTools && col(x?.tools ? String(x.tools) : '–', 6, 'tools')}
+            {showTools && col(x?.tokens ? tokens(x.tokens) : '–', 7, 'tok')}
+            {showCost && col(x?.costUsd ? fmtCost(x.costUsd) : '–', 7, 'cost')}
           </Box>
-          {isNarrow && facts.length > 0 && (
-            <Box paddingLeft={2}>
-              <Text color="subtle" wrap="truncate-end">{facts.join(' · ')}</Text>
-            </Box>
-          )}
-          {x?.answer !== undefined && (
-            <Box paddingLeft={2}>
-              <Text color="subtle" wrap="truncate-end">“{x.answer}”</Text>
+          {isOpen && (
+            <Box flexDirection="column" paddingLeft={4}>
+              <Text dimColor>{details.join(' · ')}</Text>
+              {said !== undefined && <Text color="subtle">“{said}”</Text>}
             </Box>
           )}
         </Box>
@@ -1090,9 +1123,20 @@ export const register: Register = on => {
         {done.length > 0 && (
           <Box flexDirection="column">
             <Box flexDirection="row" justifyContent="space-between">
-              <Text dimColor bold>DONE · {done.length}</Text>
+              <Box flexDirection="row" flexShrink={1} minWidth={0}>
+                <Text dimColor bold wrap="truncate-end">DONE · {done.length}{sharedModel ? ` · ${sharedModel}` : ''}</Text>
+              </Box>
               <Button key="clear" label={isArmed === 'clear' ? `Sure? Clear ${done.length}` : 'Clear'} variant={isArmed === 'clear' ? 'primary' : undefined} plain dimColor={isArmed !== 'clear'} onPress={clear} />
             </Box>
+            {!isNarrow && (
+              <Box flexDirection="row" gap={1}>
+                <Box flexGrow={1} />
+                {col('time', 8, 'h-time')}
+                {showTools && col('tools', 6, 'h-tools')}
+                {showTools && col('tokens', 7, 'h-tok')}
+                {showCost && col('cost', 7, 'h-cost')}
+              </Box>
+            )}
             {shown.map(row)}
             {done.length > 5 && (
               <Button key="more" label={isAll ? 'Show fewer' : `Show ${Math.min(done.length, 30) - 5} more`} plain dimColor onPress={() => update($, showAll, v => !v)} />
