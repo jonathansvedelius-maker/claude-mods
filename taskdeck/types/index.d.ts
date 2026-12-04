@@ -9,6 +9,9 @@ export type TaskStatus =
   | 'failed'
   | 'killed'
 
+/** What a tool call does, as a tick on an agent's bar. */
+export type ToolSort = 'r' | 's' | 'e' | 'b' | 'o'
+
 export type Task = {
   /** The engine's id: agent id or background task id. */
   id: string
@@ -24,6 +27,10 @@ export type Task = {
   outputPath?: string
   /** The last line the task printed. */
   lastLine?: string
+  /** The last few lines it printed, oldest first: what a failure shows. */
+  tail?: string[]
+  /** The exit code its notification named, when it named one. */
+  exitCode?: number
 }
 
 /** What the deck learns about a task beyond its record: kept apart so a poll never drops it. */
@@ -32,6 +39,14 @@ export type Extra = {
   activity?: string
   /** Tool calls the agent has made. */
   tools?: number
+  /** When each tool call came, and its sort: r read, s search, e edit, b bash, o other. */
+  ticks?: [number, ToolSort][]
+  /** The last sign of life: a tool call or a model request, begun or ended. */
+  activeAt?: number
+  /** When the model request in flight began; 0 when none is. */
+  askingAt?: number
+  /** When the tool call in flight began; 0 when none is. */
+  toolAt?: number
   /** The first line of an agent's final answer. */
   answer?: string
   /** Tokens the agent's run used, input and output. */

@@ -5,7 +5,7 @@
   "plugins": [
     { "name": "aurora-backdrop", "source": "./aurora-backdrop", "description": "Eight moving scenes behind the conversation, each with a matching light and dark theme, and an animated band in the terminal. Switch with /backdrop.", "version": "0.5.0" },
     { "name": "session-line", "source": "./session-line", "description": "A line above the prompt: context window use and a progress bar for the session's task list", "version": "0.2.0" },
-    { "name": "taskdeck", "source": "./taskdeck", "description": "Live, animated deck of background work: subagents, background shells, dev servers and monitors", "version": "2.0.2" },
+    { "name": "taskdeck", "source": "./taskdeck", "description": "Live, animated deck of background work: subagents, background shells, dev servers and monitors", "version": "2.3.0" },
     { "name": "env-preflight", "source": "./env-preflight", "description": "VPN, login and last-deploy status for your environments in the band above the prompt; stops calls to an unreachable environment before they run", "version": "1.2.0" }
   ]
 }

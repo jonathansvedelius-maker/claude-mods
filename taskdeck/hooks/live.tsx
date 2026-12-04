@@ -14,6 +14,7 @@ type Lane = {
   start: number
   end: number | null
   mark?: 'done' | 'failed' | 'stopped'
+  ticks?: [number, string][]
 }
 /** How a finished bar ended, as the mark after it. */
 const MARK = {
@@ -32,8 +33,14 @@ type Props =
   | { part: 'spin'; color: string; offset: number }
   | { part: 'time'; startedAt: number; offset: number }
   | { part: 'countdown'; at: number; offset: number }
+  | { part: 'quiet'; mode: 'quiet' | 'thinking' | 'tool'; since: number; offset: number }
   | { part: 'timeline'; lanes: Lane[]; offset: number }
   | { part: 'mascot'; hat: Hat; mood: Mood; offset: number; isTerminal?: boolean }
+
+/** How long an agent may go without a tool call or a model request before its card says so. */
+export const QUIET_MS = 60_000
+/** From when a model request or a tool call in flight shows its time. */
+export const BUSY_MS = 10_000
 
 const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
@@ -114,6 +121,13 @@ export default function Live(props: Props, surface: ClientSurface<number>) {
   }
   if (props.part === 'time') {
     return <Text dimColor>{elapsed(now - props.startedAt)}</Text>
+  }
+  if (props.part === 'quiet') {
+    // quiet: nothing until an agent has gone a minute without a sign of life;
+    // thinking or a tool: its time in grey, once it is long enough to matter
+    const q = now - props.since
+    if (props.mode === 'quiet') return q >= QUIET_MS ? <Text color="#fbbf24">● quiet {elapsed(q)}</Text> : <Text>{''}</Text>
+    return q >= BUSY_MS ? <Text dimColor>{props.mode} {elapsed(q)}</Text> : <Text>{''}</Text>
   }
   if (props.part === 'countdown') {
     const left = props.at - now

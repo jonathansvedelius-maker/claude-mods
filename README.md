@@ -43,7 +43,7 @@
 ║      One slim line above the prompt: how full the context window is,         ║
 ║      and a progress bar for the session's task list.                         ║
 ║                                                                              ║
-║ [03] TASKDECK  ............................... v2.2.1                        ║
+║ [03] TASKDECK  ............................... v2.3.0                        ║
 ║      Live, animated deck of background work: subagents, shells,              ║
 ║      dev servers, monitors. Context and cost per agent, server               ║
 ║      heartbeats, a timeline of who ran when. Clawd wears hats.               ║
@@ -94,7 +94,7 @@
 ║                                                                              ║
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
-║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 30/30     ║
+║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 34/34     ║
 ║            env-preflight 22/22                                               ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║

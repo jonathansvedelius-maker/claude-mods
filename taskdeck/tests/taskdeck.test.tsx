@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { clawdFrame } from '../hooks/live'
 import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, runTime, timelineSvg, timelineWidth, xml } from '../hooks/svg'
-import { svgSize, activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
+import { svgSize, activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, sortOf, tailOf, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
 
 // loosely typed: the mount target's props (scroll, view) are the engine's to fill
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -640,4 +640,83 @@ test('desktop pane: a server beats, a finished row gets its mark, an empty pane 
   await ui.unmount()
   const term = await $.ui.mount({ plugin: 'taskdeck', surface: 'terminal', ...PANE })
   expect(await term.find({ type: 'Text', text: '■' })).toBeDefined()
+})
+
+test('ticks, quiet and failure: tool sorts, the last three lines, an exit code', async () => {
+  expect(['Read', 'Grep', 'Edit', 'Bash', 'Agent'].map(sortOf)).toEqual(['r', 's', 'e', 'b', 'o'])
+  expect(tailOf(['a', 'b', 'c', 'd', '[killed]'])).toEqual(['b', 'c', 'd'])
+  expect(tailOf(['x'.repeat(200)])[0]!.length).toBe(160)
+  const text = '<task-notification><task-id>s1</task-id><status>failed</status><summary>Command failed with exit code 2</summary></task-notification>'
+  expect(notificationsIn(text)).toEqual([{ id: 's1', status: 'failed', exitCode: 2 }])
+  expect(notificationsIn('<task-notification><task-id>s2</task-id><status>completed</status></task-notification>')).toEqual([{ id: 's2', status: 'completed' }])
+})
+
+test("svg timeline: an agent's tool calls tick across its bar, with their sorts in the legend", async () => {
+  const t0 = 1_700_000_000_000
+  const lanes = [
+    { label: 'Map the hooks', kind: 'agent', color: '#a78bfa', start: t0, end: null, ticks: [[t0 + 2000, 'r'], [t0 + 9000, 'e'], [t0 + 9000, 'r']] as [number, string][] },
+    { label: 'Lint', kind: 'shell', color: '#2dd4bf', start: t0, end: t0 + 30_000, mark: 'failed' as const },
+  ]
+  const s = timelineSvg(lanes, t0 + 40_000, 560)
+  // a read and an edit; a read at the same moment shares its pixel and the edit wins
+  expect((s.match(/stroke="#e0f2fe"/g) ?? []).length).toBe(2)
+  expect((s.match(/stroke="#fb923c"/g) ?? []).length).toBe(2)
+  expect(s).toContain('>read</text>')
+  expect(s).toContain('>edit</text>')
+  expect(s).not.toContain('>bash</text>')
+  // no ticks, no tick legend
+  expect(timelineSvg([lanes[1]!], t0 + 40_000, 560)).not.toContain('>read</text>')
+})
+
+test('an agent card ticks its quiet time from the last tool call, and a failed shell names its exit code', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'ag1' }))
+  on('tool.call', { tool: 'Read' }, () => ({ result: {}, text: 'ok' }))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 's1' }, text: 'Command running in background with ID: s1.' }))
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Map the hooks' } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/x/a.ts', agentId: 'ag1' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'npm run lint', description: 'Lint', run_in_background: true })
+  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: '<task-notification>\n<task-id>s1</task-id>\n<status>failed</status>\n<summary>exit code 1</summary>\n</task-notification>' }] } } as never)
+
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  const quiet = await ui.find({ type: 'Client', key: 'quiet-ag1' })
+  expect((quiet?.props as { props?: { part?: string; since?: number } }).props).toMatchObject({ part: 'quiet', mode: 'quiet', since: 1_700_000_000_000 })
+  await ui.press({ key: 'open-s1' })
+  expect(await ui.find({ type: 'Text', text: /exit 1 · failed \d\d:\d\d/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the timeline keeps to the last five minutes, and a tool in flight reads as busy, not quiet', async ($, on) => {
+  const t0 = 1_700_000_000_000
+  const clock = mock.clock(on, { now: t0 }) as unknown as { advance: (ms: number) => Promise<void> | void }
+  let seen: unknown
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: 'ag1' }))
+  on('tool.call', { tool: 'Read' }, async () => {
+    const mid = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+    seen = ((await mid.find({ type: 'Client', key: 'quiet-ag1' }))?.props as { props?: unknown }).props
+    await mid.unmount()
+    return { result: {}, text: 'ok' }
+  })
+  let n = 0
+  on('tool.call', { tool: 'Bash' }, () => {
+    n++
+    return { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: `w${n}` }, text: `Command running in background with ID: w${n}.` }
+  })
+  on('tool.call', { tool: 'TaskStop' }, e => ({ result: { message: 'stopped', task_id: (e as { task_id: string }).task_id, task_type: 'local_bash' }, text: 'stopped' }))
+  await $.tool.call({ tool: 'Bash', command: 'npm run old', description: 'Old job', run_in_background: true })
+  await $.tool.call({ tool: 'TaskStop', task_id: 'w1' })
+  await clock.advance(10 * 60_000)
+  await $.tool.call({ tool: 'Bash', command: 'npm run new', description: 'New job', run_in_background: true })
+  await $.tool.call({ tool: 'TaskStop', task_id: 'w2' })
+  const ui = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  const alt = await svgBy(ui, /^Timeline/)
+  expect(String((alt?.props as { alt?: string }).alt)).toBe('Timeline: New job')
+  await ui.unmount()
+
+  // an agent whose tool is still running: the card says so in grey, not amber
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Slow tests' } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/x/a.ts', agentId: 'ag1' } as never)
+  expect(seen).toMatchObject({ mode: 'tool' })
+  const after = await $.ui.mount({ plugin: 'taskdeck', surface: 'desktop', ...PANE })
+  expect(((await after.find({ type: 'Client', key: 'quiet-ag1' }))?.props as { props?: unknown }).props).toMatchObject({ mode: 'quiet' })
 })

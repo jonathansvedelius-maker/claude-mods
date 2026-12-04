@@ -293,7 +293,20 @@ export type Lane = {
   start: number
   end: number | null
   mark?: 'done' | 'failed' | 'stopped'
+  /** An agent's tool calls: when, and r read, s search, e edit, b bash, o other. */
+  ticks?: [number, string][]
 }
+
+/** A tick's colour and legend word, by the sort of tool call; light, to read on a bar. */
+export const TICK: Record<string, { color: string; word: string }> = {
+  r: { color: '#e0f2fe', word: 'read' },
+  s: { color: '#fde047', word: 'search' },
+  e: { color: '#fb923c', word: 'edit' },
+  b: { color: '#5eead4', word: 'bash' },
+  o: { color: '#27272a', word: 'other' },
+}
+/** Which tick wins a pixel shared by two: a change over a look. */
+const TICK_RANK: Record<string, number> = { e: 4, b: 3, s: 2, r: 1, o: 0 }
 
 const MARK: Record<NonNullable<Lane['mark']>, { glyph: string; color: string; word: string }> = {
   done: { glyph: '✓', color: '#4ade80', word: 'done' },
@@ -399,12 +412,29 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
     // the name starts where its bar starts, unless that would push it off the right
     const nx = r1(Math.max(0, Math.min(a, W - textW(clip(l.label), BIG) - 4)))
     parts.push(`<text x="${nx}" y="${y + NAME - 4}" font-size="${BIG}" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
+    // the agent's tool calls as thin ticks across its bar: one per two pixels, a change winning over a look
+    const ticks = () => {
+      const cols = new Map<number, string>()
+      for (const [at, sort] of l.ticks ?? []) {
+        if (at < l.start || at > (l.end ?? now)) continue
+        const cx = Math.round(x(at) / 2) * 2
+        const had = cols.get(cx)
+        if (had === undefined || (TICK_RANK[sort] ?? 0) > (TICK_RANK[had] ?? 0)) cols.set(cx, sort)
+      }
+      const out: string[] = []
+      for (const [cx, sort] of cols) {
+        const c = (TICK[sort] ?? TICK.o!).color
+        out.push(`<line x1="${cx}" x2="${cx}" y1="${by + 2}" y2="${by + BAR - 2}" stroke="${c}" stroke-width="1.5"/>`)
+      }
+      return out.join('')
+    }
     if (isLive) {
       const w = r1(Math.max(BAR, nowX - a))
       const to = r1(Math.max(BAR, endX - a))
       const grow = `<animate attributeName="width" from="${w}" to="${to}" dur="${dur}" fill="freeze"/>`
       parts.push(`<clipPath id="l${i}"><rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4">${grow}</rect></clipPath>`)
       parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}">${grow}</rect>`)
+      parts.push(ticks())
       // a soft light running along the live bar
       parts.push(`<rect x="${a - 30}" y="${by}" width="30" height="${BAR}" fill="url(#sh)" clip-path="url(#l${i})"><animate attributeName="x" from="${a - 30}" to="${endX}" dur="2.2s" repeatCount="indefinite"/></rect>`)
       // the running mark rides on the leading edge
@@ -415,8 +445,10 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
       const time = runTime(l.end! - l.start)
       const m = MARK[l.mark ?? 'done']
       parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}" opacity="0.55"/>`)
-      // the run time inside the bar when it fits, else after the mark
-      const inside = textW(time) + 10 <= w
+      const tickLines = ticks()
+      // the run time inside the bar when it fits and no ticks cross it, else after the mark
+      const inside = !tickLines && textW(time) + 10 <= w
+      parts.push(tickLines)
       if (inside) parts.push(`<text x="${r1(a + 6)}" y="${mid}" font-size="${SMALL}" fill="#18181b" ${FONT}>${time}</text>`)
       parts.push(`<text x="${r1(b + 5)}" y="${mid}" font-size="${BIG}" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
     }
@@ -436,6 +468,7 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
   if (lanes.some(l => l.end === null)) marks.push([RUN_GLYPH, 'running'])
   for (const k of ['done', 'failed', 'stopped'] as const)
     if (lanes.some(l => l.end !== null && (l.mark ?? 'done') === k)) marks.push([MARK[k].glyph, MARK[k].word])
+  const sorts = Object.keys(TICK).filter(k => lanes.some(l => (l.ticks ?? []).some(t => t[1] === k)))
   // items wrap onto a new row where the pane is too narrow for them
   const items: { w: number; draw: (lx: number, ly: number) => string }[] = [
     ...kinds.map(([kind, c]) => ({
@@ -449,6 +482,10 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
         draw: (lx: number, ly: number) => `<text x="${lx}" y="${ly}" font-size="${SMALL}" fill="${c}" ${FONT}>${glyph}</text><text x="${lx + 15}" y="${ly}" font-size="${SMALL}" fill="${MUTED}" ${FONT}>${word}</text>`,
       }
     }),
+    ...sorts.map(k => ({
+      w: 10 + textW(TICK[k]!.word),
+      draw: (lx: number, ly: number) => `<rect x="${lx}" y="${ly - 10}" width="4" height="12" rx="1" fill="#71717a"/><line x1="${lx + 2}" x2="${lx + 2}" y1="${ly - 9}" y2="${ly + 1}" stroke="${TICK[k]!.color}" stroke-width="1.5"/><text x="${lx + 9}" y="${ly}" font-size="${SMALL}" fill="${MUTED}" ${FONT}>${TICK[k]!.word}</text>`,
+    })),
   ]
   const legendX = x0
   let lx = legendX

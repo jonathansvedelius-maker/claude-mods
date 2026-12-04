@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.2.1                                                      ║
+║ VERSION      ...: 2.3.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -35,16 +35,21 @@
 ║                                                                              ║
 ║ * Stats row: how many agents and servers are active, plus shells and         ║
 ║   monitors once any have run this session.                                   ║
-║ * Timeline: up to six jobs as bars on a shared clock, each name on its own   ║
-║   line above its bar, with gridlines on round clock times and a legend.      ║
+║ * Timeline: up to six jobs from the last five minutes as bars on a shared    ║
+║   clock, each name on its own line above its bar, with gridlines on round    ║
+║   clock times and a legend. Each tool call an agent makes is a thin tick     ║
+║   across its bar, coloured by sort (read, search, edit, bash).               ║
 ║ * Active cards: spinner, title, how long the job has run, kind and status, a ║
 ║   localhost:PORT link when a port was found, the last line the job printed,  ║
-║   and a Stop button (runs TaskStop). Hover to see the whole command.         ║
+║   and a Stop button (runs TaskStop). Hover to see the whole command. An      ║
+║   agent card says in grey how long the model has been thinking or a tool has ║
+║   been running, and turns to a yellow "quiet" after a minute with neither.   ║
 ║ * Done: one line per finished job (check = done, cross = failed, square =    ║
 ║   stopped), with run time and cost in columns that line up, and tools and    ║
 ║   tokens too in a wide pane. A failure always goes first. Press the ▸ before ║
-║   a job's name to open it on its answer, its model and when it ended. When   ║
-║   every agent ran on the same model, the heading names it once. Clear        ║
+║   a job's name to open it on its answer, its model and when it ended; a      ║
+║   failed shell opens on its exit code and the last three lines it printed.   ║
+║   When every agent ran on the same model, the heading names it once. Clear   ║
 ║   removes them for good, even agents the agent list still reports.           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                    ░▒▓█ MORE THAN THE BUILT-IN LIST █▓▒░                     ║
@@ -81,13 +86,14 @@
 ║   then. The propeller cap spins. On a failure he gets x-eyes and turns red;  ║
 ║   stopped, he turns grey.                                                    ║
 ║ * The timeline is a single drawing: one bar per job on a shared clock,       ║
-║   always in the colour of the job's kind (agent, shell, server, monitor). A  ║
-║   finished bar ends in a mark (check = done, cross = failed, square =        ║
-║   stopped) and says how long it ran. While something runs, the clock runs a  ║
-║   little past "now", so a live bar grows in real time, with a light sweeping ║
-║   along it and a ▸ on its leading edge, and a dashed "now" line moves along  ║
-║   with it. Once nothing runs, the clock ends just after the last job, so the ║
-║   bars keep the whole width.                                                 ║
+║   always in the colour of the job's kind (agent, shell, server, monitor). It ║
+║   reaches back five minutes, so a bar keeps room for its ticks. A finished   ║
+║   bar ends in a mark (check = done, cross = failed, square = stopped) and    ║
+║   says how long it ran. While something runs, the clock runs a little past   ║
+║   "now", so a live bar grows in real time, with a light sweeping along it    ║
+║   and a ▸ on its leading edge, and a dashed "now" line moves along with it.  ║
+║   Once nothing runs, the clock ends just after the last job, so the bars     ║
+║   keep the whole width.                                                      ║
 ║ * Servers that respond get a heartbeat line; a server that does not gets a   ║
 ║   blinking red dashed line.                                                  ║
 ║ * Done jobs get a status mark: a green check that draws itself when the job  ║
@@ -151,11 +157,12 @@
 ║   non-empty list are marked done; an empty list is not taken as proof of     ║
 ║   that.                                                                      ║
 ║ * Background Bash: calls that return a backgroundTaskId become a shell card. ║
-║   The output file is read every third second for its last line.              ║
+║   The output file is read every third second for its last lines, and once    ║
+║   more when the job's notification arrives.                                  ║
 ║ * Monitor: calls that return a taskId become a monitor card.                 ║
 ║ * TaskStop: a successful stop marks the job as stopped.                      ║
 ║ * Task notifications: a <task-notification> in a user message ends the card  ║
-║   with the right status.                                                     ║
+║   with the right status, and with the exit code when its text names one.     ║
 ║ * The Stop hook: at every stop the engine sends the list of background jobs  ║
 ║   still running. Shells and monitors not on it count as done.                ║
 ║                                                                              ║
@@ -196,6 +203,9 @@
 ║                         ░▒▓█ KNOWN LIMITATIONS █▓▒░                          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ * Ports are found heuristically and can be wrong, or missing.                ║
+║ * The exit code is read from the text of the task notification ("failed with ║
+║   exit code 1"); where it names none, a failed shell shows only its last     ║
+║   lines.                                                                     ║
 ║ * On the terminal the timeline and spinners are drawn with text (heavy       ║
 ║   lines, dots, braille characters), not real graphics.                       ║
 ║ * The pane gives no width in pixels, so the timeline is drawn 560 px wide    ║
@@ -203,6 +213,8 @@
 ║   does not stretch, in a narrower one it is scaled down. A live bar can lag  ║
 ║   up to a few seconds, because the clock is rounded so the drawing is not    ║
 ║   reloaded on every redraw.                                                  ║
+║ * Ticks join the timeline at its clock steps (5 s and up), not at each tool  ║
+║   call, so the drawing and its animation are not reloaded on every call.     ║
 ║ * The pane opens at start even if another mod's pane is already open. A mod  ║
 ║   cannot see other mods' panes.                                              ║
 ╟──────────────────────────────────────────────────────────────────────────────╢

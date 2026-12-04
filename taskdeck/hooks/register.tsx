@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
-import type { Extra, Schedule, Task, TaskKind, TaskStatus } from '../types'
+import type { Extra, Schedule, Task, TaskKind, TaskStatus, ToolSort } from '../types'
 import type { Hat, Mood } from './live'
+import { BUSY_MS, QUIET_MS } from './live'
 import {
   CLAWD_H,
   CLAWD_W,
@@ -41,6 +42,9 @@ const openDone = atom({ plugin: 'taskdeck', key: 'openDone' } as const, null)
 
 /** How long after a change a meter still plays its grow animation. */
 const ANIM_MS = 1500
+
+/** How far back the timeline reaches for finished jobs. */
+const WINDOW_MS = 5 * 60_000
 
 const SCHEDULE_COLOR = '#f472b6'
 
@@ -170,12 +174,13 @@ export const outputPathFrom = (text: string): string | undefined => {
 
 /** Reads `<task-id>` / `<status>` pairs out of a task notification's text. */
 export const notificationsIn = (text: string) => {
-  const found: { id: string; status: string }[] = []
+  const found: { id: string; status: string; exitCode?: number }[] = []
   const re = /<task-notification>([\s\S]*?)<\/task-notification>/g
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const id = /<task-id>\s*([^<\s]+)\s*<\/task-id>/.exec(m[1] ?? '')?.[1]
     const status = /<status>\s*([^<\s]+)\s*<\/status>/.exec(m[1] ?? '')?.[1]
-    if (id && status) found.push({ id, status })
+    const code = /exit(?:ed with)?(?: code)?[:\s]+(-?\d+)/i.exec(m[1] ?? '')?.[1]
+    if (id && status) found.push({ id, status, ...(code !== undefined ? { exitCode: Number(code) } : {}) })
   }
   return found
 }
@@ -276,32 +281,54 @@ const mergeAgents = async ($: $, agents: AgentInfo[]) => {
   })
 }
 
+/** A shell's last lines, read from its output file; undefined when it cannot be read. */
+const readTail = async ($: $, t: Task) => {
+  if (!t.outputPath) return undefined
+  try {
+    // a link out of the tasks folder is refused as any other path is
+    const { realPath } = await $.fs.stat(t.outputPath, { resolve: true })
+    if (!realPath || !isTaskOutput(realPath)) return undefined
+    const text = await $.fs.read(realPath)
+    const lines = stripAnsi(text.slice(-8000)).split(/\r?\n|\r/).map(l => l.trim()).filter(Boolean)
+    return { text, lines }
+  } catch {
+    return undefined
+  }
+}
+
+/** The last three lines, each cut to fit a row. */
+export const tailOf = (lines: string[]) => lines.filter(l => l !== '[killed]').slice(-3).map(l => clip(l, 160))
+
 const tailShells = async ($: $) => {
   const list = await read($, tasks)
   for (const t of list) {
     if (t.kind === 'agent' || !isLive(t) || !t.outputPath) continue
-    let text: string
-    try {
-      // a link out of the tasks folder is refused as any other path is
-      const { realPath } = await $.fs.stat(t.outputPath, { resolve: true })
-      if (!realPath || !isTaskOutput(realPath)) continue
-      text = await $.fs.read(realPath)
-    } catch {
-      continue
-    }
-    const tail = stripAnsi(text.slice(-8000))
-    const last = tail.split(/\r?\n|\r/).map(l => l.trim()).filter(Boolean).pop()
+    const got = await readTail($, t)
+    if (!got) continue
+    const last = got.lines[got.lines.length - 1]
     if (last === '[killed]') {
       await finish($, t.id, 'killed')
       continue
     }
     const lastLine = last === undefined ? undefined : clip(last, 160)
-    const port = t.port ?? portFromOutput(text.slice(0, 20000))
-    if (lastLine !== t.lastLine || port !== t.port) {
-      await upsert($, t.id, old => (old ? { ...old, lastLine, port } : old))
+    const tail = tailOf(got.lines)
+    const port = t.port ?? portFromOutput(got.text.slice(0, 20000))
+    if (lastLine !== t.lastLine || port !== t.port || !same(tail, t.tail ?? [])) {
+      await upsert($, t.id, old => (old ? { ...old, lastLine, tail, port } : old))
     }
   }
 }
+
+/** Ticks kept per agent. */
+const MAX_TICKS = 300
+
+/** What sort of work a tool call is, for its tick on the timeline. */
+export const sortOf = (tool: string): ToolSort =>
+  /^(Read|NotebookRead|BashOutput|TaskOutput)$/.test(tool) ? 'r'
+    : /^(Grep|Glob|WebSearch|WebFetch|ToolSearch|LS)$/.test(tool) ? 's'
+      : /^(Edit|MultiEdit|Write|NotebookEdit)$/.test(tool) ? 'e'
+        : /^(Bash|PowerShell)$/.test(tool) ? 'b'
+          : 'o'
 
 const basename = (p: unknown) => String(p ?? '').split('/').filter(Boolean).pop() ?? ''
 
@@ -569,6 +596,17 @@ export const register: Register = on => {
     const stored = await next(e)
     if (e.message.role === 'user') {
       for (const n of notificationsIn(textOf(e.message.content))) {
+        // the lines it printed last, read once more: a quick failure can end
+        // between two polls, and those lines are why it failed
+        const t = ((await read($, tasks)) as Task[]).find(x => x.id === n.id)
+        const got = t && t.kind !== 'agent' ? await readTail($, t) : undefined
+        if (got || n.exitCode !== undefined) {
+          await upsert($, n.id, old => old && ({
+            ...old,
+            ...(got ? { tail: tailOf(got.lines), lastLine: got.lines.length ? clip(got.lines[got.lines.length - 1]!, 160) : old.lastLine } : {}),
+            ...(n.exitCode !== undefined ? { exitCode: n.exitCode } : {}),
+          }))
+        }
         await finish($, n.id, toStatus(n.status))
       }
     }
@@ -607,8 +645,17 @@ export const register: Register = on => {
         lastStep.set(id, key)
         await patchExtra($, id, old => ({ ...old, model: e.model, effort }))
       }
+      // a request in flight is the model thinking, not a stall: a long answer calls no tool
+      const at = await $.clock.now()
+      await patchExtra($, id, old => ({ ...old, activeAt: at, askingAt: at }))
     }
-    const result = yield* next(e)
+    let result
+    try {
+      result = yield* next(e)
+    } finally {
+      if (id) await patchExtra($, id, old => ({ ...old, askingAt: 0 }))
+    }
+    const now = id ? await $.clock.now() : 0
     // what the request cost and how full it left the context
     const u = id ? result.usage : null
     if (id && u) {
@@ -616,6 +663,7 @@ export const register: Register = on => {
       await patchExtra($, id, old => ({
         ...old,
         steps: (old.steps ?? 0) + 1,
+        activeAt: Math.max(old.activeAt ?? 0, now),
         ctxTokens: sumOf(u),
         ctxMax: windowOf(model),
         tokens: (old.tokens ?? 0) + sumOf(u),
@@ -631,7 +679,23 @@ export const register: Register = on => {
     const agentId = (e as { agentId?: string }).agentId
     if (agentId) {
       const line = activityOf(String(e.tool), e as unknown as Record<string, unknown>)
-      await patchExtra($, agentId, old => ({ ...old, activity: line, tools: (old.tools ?? 0) + 1 }))
+      const at = await $.clock.now()
+      const tick: [number, ToolSort] = [at, sortOf(String(e.tool))]
+      await patchExtra($, agentId, old => ({
+        ...old,
+        activity: line,
+        tools: (old.tools ?? 0) + 1,
+        activeAt: at,
+        toolAt: at,
+        // bounded: a bar is a few hundred pixels wide, and the newest matter most
+        ticks: [...(old.ticks ?? []), tick].slice(-MAX_TICKS),
+      }))
+      try {
+        return await next(e)
+      } finally {
+        const end = await $.clock.now()
+        await patchExtra($, agentId, old => ({ ...old, toolAt: 0, activeAt: Math.max(old.activeAt ?? 0, end) }))
+      }
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -794,6 +858,21 @@ export const register: Register = on => {
         ? <Client key={`time-${t.id}`} module="./live.tsx" props={{ part: 'time', startedAt: t.startedAt, offset }} />
         : <Text dimColor>{elapsed(now - t.startedAt)}</Text>
 
+    // how long an agent has been at its current step: grey while the model
+    // thinks or a tool runs, amber once it has gone quiet, a minute and more
+    // with neither. It ticks in a Client, so it turns up without a redraw.
+    const quiet = (t: Task) => {
+      if (t.status !== 'running' && t.status !== 'pending') return null
+      const x = more[t.id]
+      const mode = x?.toolAt ? 'tool' : x?.askingAt ? 'thinking' : 'quiet'
+      const since = x?.toolAt || x?.askingAt || x?.activeAt || t.startedAt
+      if (Client) return <Client key={`quiet-${t.id}`} module="./live.tsx" props={{ part: 'quiet', mode, since, offset }} />
+      const q = now - since
+      return mode === 'quiet'
+        ? (q >= QUIET_MS ? <Text color="#fbbf24">● quiet {elapsed(q)}</Text> : null)
+        : (q >= BUSY_MS ? <Text dimColor>{mode === 'tool' ? 'tool' : 'thinking'} {elapsed(q)}</Text> : null)
+    }
+
     const count = (k: Look, all = false) => (all ? list : live).filter(t => lookOf(t) === k).length
     const stat = (k: Look, one: string, many: string) => {
       const n = count(k)
@@ -906,6 +985,7 @@ export const register: Register = on => {
                     › {x?.activity ?? 'thinking…'}
                   </Text>
                 </Box>
+                {quiet(t)}
                 {(x?.tools ?? 0) > 0 && <Text dimColor>{x?.tools} {x?.tools === 1 ? 'tool' : 'tools'}</Text>}
               </Box>
             )}
@@ -996,9 +1076,12 @@ export const register: Register = on => {
         x?.tokens && !showTools ? `${tokens(x.tokens)} tok` : undefined,
         x?.costUsd && !showCost ? `≈${fmtCost(x.costUsd)}` : undefined,
         model && model !== sharedModel ? model : undefined,
+        t.exitCode !== undefined ? `exit ${t.exitCode}` : undefined,
         t.endedAt !== undefined ? `${STATUS_LABEL[t.status]} ${atClock(t.endedAt)}` : STATUS_LABEL[t.status],
       ].filter(Boolean)
-      const said = x?.answer ?? (isFail || t.kind !== 'agent' ? t.lastLine : undefined)
+      // a failed shell shows the lines it printed last: that is why it failed
+      const excerpt = isFail && t.kind !== 'agent' && (t.tail?.length ?? 0) > 0 ? t.tail! : undefined
+      const said = excerpt ? undefined : x?.answer ?? (isFail || t.kind !== 'agent' ? t.lastLine : undefined)
       return (
         <Box key={`done-${t.id}`} flexDirection="column">
           <Box flexDirection="row" gap={1}>
@@ -1020,6 +1103,11 @@ export const register: Register = on => {
             <Box flexDirection="column" paddingLeft={4}>
               <Text dimColor>{details.join(' · ')}</Text>
               {said !== undefined && <Text color="subtle">“{said}”</Text>}
+              {excerpt?.map((l, i) => (
+                <Box key={`tail-${t.id}-${i}`} overflow="hidden" minWidth={0}>
+                  <Text color="error" dimColor={i < excerpt.length - 1} wrap="truncate-end">│ {l}</Text>
+                </Box>
+              ))}
             </Box>
           )}
         </Box>
@@ -1039,9 +1127,18 @@ export const register: Register = on => {
       </Box>
     )
 
-    const lanes = [...live, ...done.slice(0, Math.max(0, 6 - live.length))]
+    // the timeline covers the last few minutes, so a bar has room for its ticks:
+    // what runs, and what ended within five minutes of now (or, with nothing
+    // running, of the last job to end), the latest first
+    const anchor = live.length ? now : (byEnd[0]?.endedAt ?? now)
+    const recent = byEnd.filter(t => (t.endedAt ?? 0) >= anchor - WINDOW_MS)
+    const chosen = [...live, ...recent.slice(0, Math.max(0, 6 - live.length))]
       .slice(0, 6)
       .sort((a, b) => a.startedAt - b.startedAt)
+    // the timeline's clock step: a twentieth of what it spans, 5 s to a minute
+    const laneStart = chosen.length ? Math.min(...chosen.map(t => t.startedAt)) : now
+    const tick = Math.max(5000, Math.min(60_000, Math.round((now - laneStart) / 20 / 1000) * 1000))
+    const lanes = chosen
       .map((t): Lane => ({
         label: t.title,
         kind: KIND_LABEL[lookOf(t)].toLowerCase(),
@@ -1051,11 +1148,10 @@ export const register: Register = on => {
         end: isLive(t) ? null : t.endedAt ?? now,
         // left out while live: a Client's props hold no undefined
         ...(isLive(t) ? {} : { mark: t.status === 'failed' ? 'failed' : t.status === 'killed' ? 'stopped' : 'done' }),
+        // ticks only in the drawing, and only up to its clock, so a tool call
+        // between two clock steps does not redraw it (and restart its animation)
+        ...(Svg && more[t.id]?.ticks?.length ? { ticks: more[t.id]!.ticks!.filter(([at]) => at <= Math.floor(now / tick) * tick || !isLive(t)) } : {}),
       }))
-
-    // the timeline's clock step: a twentieth of what it spans, 5 s to a minute
-    const laneStart = lanes.length ? Math.min(...lanes.map(l => l.start)) : now
-    const tick = Math.max(5000, Math.min(60_000, Math.round((now - laneStart) / 20 / 1000) * 1000))
 
     const shown = isAll ? done.slice(0, 30) : done.slice(0, 5)
 
