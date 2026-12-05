@@ -342,15 +342,38 @@ const STEPS = [10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_00
 export const TIMELINE_W = 560
 export const timelineWidth = (columns: number) => (columns < 60 ? 440 : TIMELINE_W)
 
+/** How much clock the timeline shows while something runs: the first that
+ * fits what has run so far with room to spare. It changes only when a run
+ * outgrows it, so the scale holds still for minutes at a time. */
+const WINDOWS = [120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000, 7_200_000, 14_400_000]
+/** The window for a run of `span` ms. Given the window shown last (`held`),
+ * it keeps that one while the run still fits it and fills more than a third
+ * of it, so lanes coming and going do not flip the scale back and forth; when
+ * it does shrink, it shrinks to one with room to grow, not one it outgrows
+ * in a few seconds. */
+export const timelineWindow = (span: number, held?: number): number => {
+  const fit = (share: number) => WINDOWS.find(w => span <= w * share) ?? Math.ceil(span / share / 3_600_000) * 3_600_000
+  if (held === undefined || span > held * 0.85) return fit(0.85)
+  return span < held * 0.3 ? fit(0.4) : held
+}
+/** How long one drawing slides on its own before it stops and waits for a redraw. */
+const SLIDE_S = 120
+
 /** The timeline as one drawing, an annotated Gantt: a lane per job with its
  * bar from start to end on a shared clock, gridlines on round clock times,
  * the colour of the job's kind, and for a finished job a status mark and its
- * run time. The clock runs on past now, so a live bar keeps growing in real
- * time (SMIL, linear) until a redraw rescales it; its ▸ mark and the "now"
- * line move with it. A legend names the kinds and marks in the drawing.
+ * run time. A legend names the kinds and marks in the drawing.
+ *
+ * While something runs, the clock is a window of fixed length that ends a
+ * little after now, and "now" stands still near the right edge. Everything
+ * on the clock slides left at the clock's own pace (SMIL, linear) and a live
+ * bar grows to keep its end on "now". Since the scale is fixed, a redraw puts
+ * everything exactly where the slide had taken it, so nothing jumps; the
+ * scale changes only when the run outgrows its window.
  * `now` is best rounded by the caller, so a redraw within the same few
- * seconds keeps the same drawing. */
-export const timelineSvg = (lanes: Lane[], now: number, width: number): string => {
+ * seconds keeps the same drawing; `held` is the window from timelineWindow,
+ * which the caller keeps from one drawing to the next. */
+export const timelineSvg = (lanes: Lane[], now: number, width: number, held?: number): string => {
   const W = width
   // type sizes: a name, and the small print (run times, marks, the axis, the legend)
   const BIG = 13
@@ -369,36 +392,44 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
   // room above the lanes for the word "now", which shows only while something runs
   const TOP = anyLive ? 18 : 4
   // with nothing running the clock ends just after the last job, so old bars
-  // keep the whole width instead of crowding to the left of "now"
+  // keep the whole width instead of crowding to the left of where now was
   const lastEnd = lanes.length ? Math.max(...lanes.map(l => l.end ?? now)) : now
-  const span = anyLive ? Math.max(60_000, now - first) : Math.max(10_000, lastEnd - first)
-  const ahead = anyLive ? Math.max(20_000, span * 0.2) : Math.max(2_000, span * 0.12)
-  const last = (anyLive ? now : lastEnd) + ahead
-  const x = (t: number) => r1(x0 + ((Math.min(last, Math.max(first, t)) - first) / (last - first)) * trackW)
+  const doneSpan = Math.max(10_000, lastEnd - first)
+  const runSpan = now - first
+  const windowMs = held !== undefined && runSpan <= held * 0.85 ? held : timelineWindow(runSpan)
+  const lo = anyLive ? now + windowMs * 0.12 - windowMs : first
+  const last = anyLive ? lo + windowMs : lastEnd + Math.max(2_000, doneSpan * 0.12)
+  // live: unclamped, what falls outside is clipped; finished: the whole run fits
+  const x = (t: number) => r1(x0 + ((anyLive ? t : Math.min(last, Math.max(first, t))) - lo) / (last - lo) * trackW)
   const nowX = x(now)
-  const endX = x(last)
-  const dur = `${Math.round(ahead / 100) / 10}s`
+  const endX = x0 + trackW
+  // how far the clock slides in one drawing's SLIDE_S seconds
+  const slide = r1((SLIDE_S * 1000 / (last - lo)) * trackW)
   const bottom = TOP + lanes.length * LANE
   // about how wide a string is drawn, at a size
   const textW = (s: string, size = SMALL) => s.length * size * 0.56
   // a name's room in characters
   const chars = Math.max(6, Math.floor((W - 20) / (BIG * 0.56)))
   const clip = (s: string) => (s.length > chars ? s.slice(0, chars - 1) + '…' : s)
-  const move = (attr: string, from: number, to: number) =>
-    `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur}" fill="freeze"/>`
 
   const parts: string[] = [
-    '<defs><linearGradient id="sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>',
+    '<defs><linearGradient id="sh" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+      (anyLive ? `<clipPath id="tl"><rect x="${x0}" y="0" width="${trackW}" height="${bottom + AXIS}"/></clipPath>` : '') +
+      '</defs>',
   ]
+  // what is on the clock: slides left while something runs
+  const clock: string[] = []
 
-  // gridlines on round clock times, at least 64 px apart, each with its time
-  const step = STEPS.find(s => (s / (last - first)) * trackW >= 84) ?? STEPS[STEPS.length - 1]!
+  // gridlines on round clock times, at least 84 px apart, each with its time;
+  // while live, on past the right edge as far as the slide will bring in
+  const step = STEPS.find(s => (s / (last - lo)) * trackW >= 84) ?? STEPS[STEPS.length - 1]!
   const fmt = step < 60_000 ? hhmmss : hhmm
-  for (let t = Math.ceil(first / step) * step; t <= last; t += step) {
+  const gridEnd = anyLive ? last + SLIDE_S * 1000 : last
+  for (let t = Math.ceil(lo / step) * step; t <= gridEnd; t += step) {
     const gx = x(t)
-    parts.push(`<line x1="${gx}" x2="${gx}" y1="${TOP - 2}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
-    if (gx - x0 > 26 && endX - gx > 26)
-      parts.push(`<text x="${gx}" y="${bottom + 15}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" ${FONT}>${fmt(t)}</text>`)
+    clock.push(`<line x1="${gx}" x2="${gx}" y1="${TOP - 2}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
+    if (anyLive || (gx - x0 > 26 && endX - gx > 26))
+      clock.push(`<text x="${gx}" y="${bottom + 15}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" ${FONT}>${fmt(t)}</text>`)
   }
   parts.push(`<line x1="${x0}" x2="${endX}" y1="${bottom}" y2="${bottom}" stroke="${TRACK}" stroke-width="1"/>`)
 
@@ -409,8 +440,9 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
     const color = safe(l.color, MUTED)
     const a = x(l.start)
     const isLive = l.end === null
-    // the name starts where its bar starts, unless that would push it off the right
-    const nx = r1(Math.max(0, Math.min(a, W - textW(clip(l.label), BIG) - 4)))
+    // finished: the name starts where its bar starts, unless that would push it
+    // off the right; live: at the left edge, which holds still while the bars slide
+    const nx = anyLive ? x0 : r1(Math.max(0, Math.min(a, W - textW(clip(l.label), BIG) - 4)))
     parts.push(`<text x="${nx}" y="${y + NAME - 4}" font-size="${BIG}" fill="${MUTED}" ${FONT}>${xml(clip(l.label))}</text>`)
     // the agent's tool calls as thin ticks across its bar: one per two pixels, a change winning over a look
     const ticks = () => {
@@ -429,37 +461,47 @@ export const timelineSvg = (lanes: Lane[], now: number, width: number): string =
       return out.join('')
     }
     if (isLive) {
+      // from its start to now, growing as fast as the clock slides, so its end stays on now
       const w = r1(Math.max(BAR, nowX - a))
-      const to = r1(Math.max(BAR, endX - a))
-      const grow = `<animate attributeName="width" from="${w}" to="${to}" dur="${dur}" fill="freeze"/>`
-      parts.push(`<clipPath id="l${i}"><rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4">${grow}</rect></clipPath>`)
-      parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}">${grow}</rect>`)
-      parts.push(ticks())
+      const grow = `<animate attributeName="width" from="${w}" to="${r1(w + slide)}" dur="${SLIDE_S}s" fill="freeze"/>`
+      clock.push(`<clipPath id="l${i}"><rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4">${grow}</rect></clipPath>`)
+      clock.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}">${grow}</rect>`)
+      clock.push(ticks())
       // a soft light running along the live bar
-      parts.push(`<rect x="${a - 30}" y="${by}" width="30" height="${BAR}" fill="url(#sh)" clip-path="url(#l${i})"><animate attributeName="x" from="${a - 30}" to="${endX}" dur="2.2s" repeatCount="indefinite"/></rect>`)
-      // the running mark rides on the leading edge
-      parts.push(`<text x="${r1(a + w + 4)}" y="${mid}" font-size="${BIG}" fill="${color}" font-weight="600" ${FONT}>${RUN_GLYPH}${move('x', r1(a + w + 4), r1(a + to + 4))}</text>`)
+      clock.push(`<rect x="${r1(a - 30)}" y="${by}" width="30" height="${BAR}" fill="url(#sh)" clip-path="url(#l${i})"><animate attributeName="x" from="${r1(a - 30)}" to="${r1(a + w)}" dur="2.2s" repeatCount="indefinite"/></rect>`)
+      // the running mark stands just past now
+      parts.push(`<text x="${r1(nowX + 4)}" y="${mid}" font-size="${BIG}" fill="${color}" font-weight="600" ${FONT}>${RUN_GLYPH}</text>`)
     } else {
       const b = Math.max(a + BAR, x(l.end!))
       const w = r1(b - a)
       const time = runTime(l.end! - l.start)
       const m = MARK[l.mark ?? 'done']
-      parts.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}" opacity="0.55"/>`)
+      clock.push(`<rect x="${a}" y="${by}" width="${w}" height="${BAR}" rx="4" fill="${color}" opacity="0.55"/>`)
       const tickLines = ticks()
       // the run time inside the bar when it fits and no ticks cross it, else after the mark
       const inside = !tickLines && textW(time) + 10 <= w
-      parts.push(tickLines)
-      if (inside) parts.push(`<text x="${r1(a + 6)}" y="${mid}" font-size="${SMALL}" fill="#18181b" ${FONT}>${time}</text>`)
-      parts.push(`<text x="${r1(b + 5)}" y="${mid}" font-size="${BIG}" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
+      clock.push(tickLines)
+      if (inside) clock.push(`<text x="${r1(a + 6)}" y="${mid}" font-size="${SMALL}" fill="#18181b" ${FONT}>${time}</text>`)
+      clock.push(`<text x="${r1(b + 5)}" y="${mid}" font-size="${BIG}" fill="${m.color}" font-weight="600" ${FONT}>${m.glyph}${inside ? '' : ` <tspan font-weight="400" fill="${MUTED}">${time}</tspan>`}</text>`)
     }
   })
 
-  // the moving "now" line over every lane, its word above them; with
-  // nothing running there is no now on the drawing
+  // the clock under the names and marks: still when nothing runs, else
+  // clipped to the track and sliding left at the clock's pace
+  parts.splice(
+    1,
+    0,
+    anyLive
+      ? `<g clip-path="url(#tl)"><g><animateTransform attributeName="transform" type="translate" from="0 0" to="${-slide} 0" dur="${SLIDE_S}s" fill="freeze"/>${clock.join('')}</g></g>`
+      : clock.join(''),
+  )
+
+  // the "now" line over every lane, its word above them, both standing still;
+  // with nothing running there is no now on the drawing
   if (anyLive)
     parts.push(
-      `<line x1="${nowX}" x2="${nowX}" y1="${TOP - 2}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8">${move('x1', nowX, endX)}${move('x2', nowX, endX)}</line>`,
-      `<text x="${nowX}" y="${TOP - 6}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now${move('x', nowX, endX)}</text>`,
+      `<line x1="${nowX}" x2="${nowX}" y1="${TOP - 2}" y2="${bottom + 3}" stroke="${MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0.8"/>`,
+      `<text x="${nowX}" y="${TOP - 6}" font-size="${SMALL}" fill="${MUTED}" text-anchor="middle" font-weight="600" ${FONT}>now</text>`,
     )
 
   // the legend: the kinds in the drawing, then the marks that show

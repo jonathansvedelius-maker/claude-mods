@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.3.0                                                      ║
+║ VERSION      ...: 2.3.1                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -89,9 +89,12 @@
 ║   always in the colour of the job's kind (agent, shell, server, monitor). It ║
 ║   reaches back five minutes, so a bar keeps room for its ticks. A finished   ║
 ║   bar ends in a mark (check = done, cross = failed, square = stopped) and    ║
-║   says how long it ran. While something runs, the clock runs a little past   ║
-║   "now", so a live bar grows in real time, with a light sweeping along it    ║
-║   and a ▸ on its leading edge, and a dashed "now" line moves along with it.  ║
+║   says how long it ran. While something runs, the clock is a window of       ║
+║   fixed length (2, 5, 10 minutes and up) with a dashed "now" line that       ║
+║   stands still near its right end. Bars and gridlines slide left at the      ║
+║   clock's pace and a live bar grows to keep its ▸ on now, so a redraw        ║
+║   lands where the slide was and nothing jumps; the scale only changes when   ║
+║   the run outgrows its window. A light sweeps along each live bar.           ║
 ║   Once nothing runs, the clock ends just after the last job, so the bars     ║
 ║   keep the whole width.                                                      ║
 ║ * Servers that respond get a heartbeat line; a server that does not gets a   ║

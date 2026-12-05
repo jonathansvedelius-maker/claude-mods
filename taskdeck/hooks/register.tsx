@@ -22,6 +22,7 @@ import {
   statusSvg,
   timelineSvg,
   timelineWidth,
+  timelineWindow,
 } from './svg'
 import type { Lane } from './svg'
 
@@ -45,6 +46,12 @@ const ANIM_MS = 1500
 
 /** How far back the timeline reaches for finished jobs. */
 const WINDOW_MS = 5 * 60_000
+/** The live timeline's window as last drawn, so the next drawing can keep it
+ * (see timelineWindow). Process memory is enough: a reload just picks afresh. */
+let heldWindow: number | undefined
+/** Which lanes the timeline drew last, and when they last changed. */
+let drawnLanes = ''
+let drawnAt = 0
 
 const SCHEDULE_COLOR = '#f472b6'
 
@@ -979,7 +986,9 @@ export const register: Register = on => {
                 : <Text color={KIND_COLOR.server}>:{t.port}</Text>)}
             </Box>
             {t.kind === 'agent' && (
-              <Box flexDirection="row" gap={1}>
+              // nowrap: a desktop row wraps by default, and "thinking 12s" coming
+              // and going would push the card a line taller and back
+              <Box flexDirection="row" flexWrap="nowrap" gap={1}>
                 <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
                   <Text color={x?.activity ? undefined : 'subtle'} dimColor wrap="truncate-end">
                     › {x?.activity ?? 'thinking…'}
@@ -1135,9 +1144,26 @@ export const register: Register = on => {
     const chosen = [...live, ...recent.slice(0, Math.max(0, 6 - live.length))]
       .slice(0, 6)
       .sort((a, b) => a.startedAt - b.startedAt)
-    // the timeline's clock step: a twentieth of what it spans, 5 s to a minute
+    // the timeline's clock step; with nothing running, a twentieth of what it spans, 5 s to a minute
     const laneStart = chosen.length ? Math.min(...chosen.map(t => t.startedAt)) : now
-    const tick = Math.max(5000, Math.min(60_000, Math.round((now - laneStart) / 20 / 1000) * 1000))
+    // While something runs the step follows the window, a sixtieth of it, so it
+    // changes only with the window: a step that followed the lanes would move
+    // the rounded clock back and forth as they come and go, and the bars with it.
+    if (live.length) heldWindow = timelineWindow(now - laneStart, heldWindow)
+    const tick = live.length && heldWindow
+      ? Math.max(5000, Math.min(60_000, Math.round(heldWindow / 60 / 1000) * 1000))
+      : Math.max(5000, Math.min(60_000, Math.round((now - laneStart) / 20 / 1000) * 1000))
+    // The drawing's clock: now rounded down to the step, so a redraw within it
+    // keeps the drawing (and its animation) as it is; but when a job starts or
+    // ends between two steps (or the window changes), the moment it did, since a drawing of the step's
+    // start would show the clock behind real time until the next step.
+    const laneKey = chosen.map(t => `${t.id}:${isLive(t) ? '' : t.endedAt}`).join(',')
+      + `@${live.length ? heldWindow : 0}`
+    if (laneKey !== drawnLanes) {
+      drawnLanes = laneKey
+      drawnAt = now
+    }
+    const drawnClock = Math.max(Math.floor(now / tick) * tick, drawnAt)
     const lanes = chosen
       .map((t): Lane => ({
         label: t.title,
@@ -1150,7 +1176,7 @@ export const register: Register = on => {
         ...(isLive(t) ? {} : { mark: t.status === 'failed' ? 'failed' : t.status === 'killed' ? 'stopped' : 'done' }),
         // ticks only in the drawing, and only up to its clock, so a tool call
         // between two clock steps does not redraw it (and restart its animation)
-        ...(Svg && more[t.id]?.ticks?.length ? { ticks: more[t.id]!.ticks!.filter(([at]) => at <= Math.floor(now / tick) * tick || !isLive(t)) } : {}),
+        ...(Svg && more[t.id]?.ticks?.length ? { ticks: more[t.id]!.ticks!.filter(([at]) => at <= drawnClock || !isLive(t)) } : {}),
       }))
 
     const shown = isAll ? done.slice(0, 30) : done.slice(0, 5)
@@ -1213,8 +1239,8 @@ export const register: Register = on => {
             <Text dimColor bold>TIMELINE</Text>
             {Svg
               ? (() => {
-                // rounded so a redraw within the same few seconds keeps the drawing (and its animation) as it is
-                const source = timelineSvg(lanes, Math.floor(now / tick) * tick, timelineWidth(cols))
+                // drawnClock is rounded (see above), so a redraw within a step keeps the drawing as it is
+                const source = timelineSvg(lanes, drawnClock, timelineWidth(cols), live.length ? heldWindow : undefined)
                 // its own size, given: a frame left to size itself stops at about 150 px
                 // high and shrinks a taller drawing, text and all
                 const [tlW, tlH] = svgSize(source)

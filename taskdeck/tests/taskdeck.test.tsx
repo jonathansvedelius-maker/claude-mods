@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { clawdFrame } from '../hooks/live'
-import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, runTime, timelineSvg, timelineWidth, xml } from '../hooks/svg'
+import { clawdSvg, HAT_SPRITES, meterSvg, orbitSvg, pulseSvg, spinnerSvg, statusSvg, runTime, timelineSvg, timelineWidth, timelineWindow, xml } from '../hooks/svg'
 import { svgSize, activityOf, capped, costOf, ctxPct, ctxTone, fmtCost, windowOf, isTaskOutput, stripAnsi, hatOf, prettyModel, elapsed, firstLine, essence, notificationsIn, outputPathFrom, sortOf, tailOf, portFromCommand, portFromOutput, toStatus } from '../hooks/register'
 
 // loosely typed: the mount target's props (scroll, view) are the engine's to fill
@@ -538,10 +538,12 @@ test('svg timeline: kind colours, status marks and run times, a live bar that gr
   const s = timelineSvg(lanes, now, timelineWidth(80))
   expect(s).toContain('Vite &lt;dev&gt; &amp; &quot;co&quot;')
   expect(s).not.toContain('onload')
-  // the live bar grows (with its clip) and its ▸ rides along; the "now" line moves with them
+  // the clock slides left under a "now" that stands still, and the live bar
+  // grows (with its clip) as fast as it slides, so its ▸ stays on now
   expect((s.match(/attributeName="width"/g) ?? []).length).toBe(2)
-  expect(s).toMatch(/>▸<animate attributeName="x"/)
-  expect(s).toContain('>now<animate attributeName="x"')
+  expect(s).toMatch(/<g clip-path="url\(#tl\)"><g><animateTransform attributeName="transform" type="translate"/)
+  expect(s).toContain('>▸</text>')
+  expect(s).toContain('>now</text>')
   // finished bars keep their kind's colour, faded, and say how they ended and how long they ran
   expect(s).toContain('fill="#a78bfa" opacity="0.55"')
   expect(s).toContain('5m 00s')
@@ -561,6 +563,30 @@ test('svg timeline: kind colours, status marks and run times, a live bar that gr
   const over = timelineSvg(lanes.filter(l => l.end !== null), now, 560)
   expect(over).not.toContain('>now')
   expect(over).not.toContain('<animate attributeName="width"')
+  // a redraw a few seconds on keeps the scale and puts everything where the
+  // last drawing's slide had carried it: no jump, back or forth
+  const live = [
+    { label: 'a', kind: 'agent', color: '#a78bfa', start: now - 150_000, end: null },
+    { label: 'b', kind: 'agent', color: '#a78bfa', start: now - 140_000, end: now - 60_000, mark: 'done' as const },
+  ]
+  const drawn = (svg: string) => ({
+    slide: Number(svg.match(/type="translate" from="0 0" to="-([\d.]+) 0" dur="([\d.]+)s"/)![1]),
+    dur: Number(svg.match(/type="translate" from="0 0" to="-[\d.]+ 0" dur="([\d.]+)s"/)![1]),
+    done: Number(svg.match(/<rect x="([\d.-]+)"[^>]*opacity="0.55"/)![1]),
+    now: Number(svg.match(/<line x1="([\d.]+)"[^>]*stroke-dasharray="2 2"/)![1]),
+  })
+  const before = drawn(timelineSvg(live, now, 560))
+  const after = drawn(timelineSvg(live, now + 5_000, 560))
+  expect(after.slide).toBe(before.slide)
+  expect(after.now).toBe(before.now)
+  expect(Math.abs(after.done - (before.done - (before.slide * 5) / before.dur))).toBeLessThan(0.2)
+  // the window: grows as soon as the run outgrows it, keeps still as lanes come
+  // and go, and shrinks only to one with room to grow
+  expect(timelineWindow(40_000)).toBe(120_000)
+  expect(timelineWindow(110_000, 120_000)).toBe(300_000)
+  expect(timelineWindow(100_000, 300_000)).toBe(300_000)
+  expect(timelineWindow(80_000, 300_000)).toBe(300_000)
+  expect(timelineWindow(70_000, 600_000)).toBe(300_000)
   expect(runTime(42_000)).toBe('42s')
   expect(runTime(245_000)).toBe('4m 05s')
   expect(runTime(4_320_000)).toBe('1h 12m')
