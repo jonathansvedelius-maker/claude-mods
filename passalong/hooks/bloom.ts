@@ -10,7 +10,7 @@ type Stage = {
 }
 
 const FULL = 360
-const SIZE = 1.22
+const SIZE = 0.84
 const STAGES: Stage[] = [
   { stem: 15, layers: [[2, 10, 11, 4.6, 'deep'], [1, 0, 11.5, 4, 'petal']] },
   { stem: 18, layers: [[2, 34, 14, 5.4, 'deep'], [1, 0, 14.5, 5, 'petal']] },

@@ -152,12 +152,13 @@ async function write($: $) {
 async function copy($: $, surface: string | undefined) {
   const text = await read($, textAtom)
   const r = await $.ui.copy({ text, ...(surface ? { surface } : {}) } as Parameters<$['ui']['copy']>[0]).catch(() => undefined)
-  if (r?.isCopied) return patch($, { note: 'Copied.' })
+  // A toast, so that a warning in the note stays up.
+  if (r?.isCopied) return $.ui.toast('Copied.')
   // The desktop app may hold no clipboard for a mod: Windows' own, UTF-8 in.
   const ran = await $.process
     .run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '[Console]::InputEncoding=[Text.UTF8Encoding]::new($false); Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { stdin: text, timeoutMs: 15_000 })
     .catch(() => undefined)
-  return patch($, { note: ran?.exitCode === 0 ? 'Copied.' : 'Could not copy. Press Read and select the text.' })
+  $.ui.toast(ran?.exitCode === 0 ? 'Copied.' : 'Could not copy. Press Read and select the text.')
 }
 
 /**
@@ -368,8 +369,10 @@ export const register: Register = on => {
         {below}
         {picture}
         {isWritingNow && <Text>Claude is writing the handoff · {pace(seconds, r.estimate ?? USUAL_SECONDS)}</Text>}
-        {r.note !== '' && <Text dimColor>{r.note}</Text>}
-        {buttons}
+        <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center">
+          {buttons}
+          {r.note !== '' && <Text dimColor>{r.note}</Text>}
+        </Box>
       </Box>
     )
   }).catch(($, e, next) => next(e))

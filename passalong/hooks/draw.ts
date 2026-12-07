@@ -8,9 +8,9 @@ import { SHEEN_DEFS, burst, esc, fit, svgDoc, type Tone } from './svg-kit'
 // The drawing depends on the run alone, never on the clock: a redraw for any
 // other reason hands the surface the same markup, so no animation restarts.
 
-const H = 136
+const H = 90
 /** Taller while the model writes, for the page being written. */
-const H_WRITING = 190
+const H_WRITING = 114
 const STOPS = ['This chat', 'Read', 'Written', 'Saved'] as const
 
 /** Where the vine's tip comes from, where it goes, and how long it takes (seconds). */
@@ -70,7 +70,7 @@ export function drawRelay(r: Run, w: number): { source: string; alt: string; wid
   const at = (stop: number) => Math.round((x0 + (span * stop) / 4) * 10) / 10
   // Between stops, the tip keeps clear of the one ahead.
   const pos = (stop: number) => (Number.isInteger(stop) ? at(stop) : Math.min(at(stop), at(Math.ceil(stop)) - 24))
-  const y = 98
+  const y = 67
   const isPage = r.phase === 'writing'
   const height = isPage ? H_WRITING : H
   const [from, to, legSecs] = LEG[r.phase]
@@ -91,17 +91,17 @@ export function drawRelay(r: Run, w: number): { source: string; alt: string; wid
 
   let body =
     SHEEN_DEFS +
-    `<rect x="0.5" y="0.5" width="${W - 1}" height="${height - 1}" rx="14" class="card"/>` +
-    `<text x="20" y="29" font-size="15" class="bb">${esc(fit(headline(r), W - 56 - pillWidth, 15))}</text>` +
-    pill(label, labelTone, W - 16 - pillWidth, 13, pillWidth, isLive(r.phase))
+    `<rect x="0.5" y="0.5" width="${W - 1}" height="${height - 1}" rx="12" class="card"/>` +
+    `<text x="20" y="22" font-size="14" class="bb">${esc(fit(headline(r), W - 56 - pillWidth, 14))}</text>` +
+    pill(label, labelTone, W - 14 - pillWidth, 6, pillWidth, isLive(r.phase))
 
   // The rail, and the part already run.
-  body += `<rect x="${x0}" y="${y - 2}" width="${span}" height="4" rx="2" class="f-muted-soft"/>`
+  body += `<rect x="${x0}" y="${y - 1.5}" width="${span}" height="3" rx="1.5" class="f-muted-soft"/>`
   if (to > 0) {
     const len = pos(to) - x0
     body +=
-      `<clipPath id="run"><rect x="${x0}" y="${y - 2}" width="${len}" height="4" rx="2"/></clipPath>` +
-      `<g class="fill"><rect x="${x0}" y="${y - 2}" width="${len}" height="4" rx="2" class="f-${tone}"/></g>` +
+      `<clipPath id="run"><rect x="${x0}" y="${y - 1.5}" width="${len}" height="3" rx="1.5"/></clipPath>` +
+      `<g class="fill"><rect x="${x0}" y="${y - 1.5}" width="${len}" height="3" rx="1.5" class="f-${tone}"/></g>` +
       (isLive(r.phase)
         ? `<g clip-path="url(#run)"><rect class="shimmer" x="${x0 - 120}" y="${y - 2}" width="120" height="4" fill="url(#sheen)" style="animation: shimmer 2.2s ease-in-out infinite"/></g>`
         : '')
@@ -122,20 +122,20 @@ export function drawRelay(r: Run, w: number): { source: string; alt: string; wid
     const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle'
     const tx = i === 0 ? 20 : i === 4 ? W - 20 : x
     const room = isTight ? W / 2 - 30 : span / 4 + (i === 4 ? 20 : -6)
-    body += `<text x="${tx}" y="${y + 24}" font-size="11.5" text-anchor="${anchor}" class="${i === 4 ? 'b' : 't2'}">${esc(fit(name, room, 11.5))}</text>`
+    body += `<text x="${tx}" y="${y + 15}" font-size="11" text-anchor="${anchor}" class="${i === 4 ? 'b' : 't2'}">${esc(fit(name, room, 11))}</text>`
   })
 
   // The vine's growing tip.
   const bx = pos(to)
   const idle = r.phase === 'offer' || r.phase === 'queued' || isLive(r.phase) ? ' breathe' : ''
   body +=
-    (r.phase === 'started' ? burst(bx, y - 33, 'ok', 900) : '') +
+    (r.phase === 'started' ? burst(bx, y - 22, 'ok', 900) : '') +
     `<g class="leg"><g class="${r.phase === 'failed' ? 'shake' : ''}">` +
-    `<circle cx="${bx}" cy="${y}" r="8" class="f-${tone}${idle}" fill-opacity=".25"/>` +
-    `<circle cx="${bx}" cy="${y}" r="4" class="f-${tone}"/>` +
+    `<circle cx="${bx}" cy="${y}" r="6" class="f-${tone}${idle}" fill-opacity=".25"/>` +
+    `<circle cx="${bx}" cy="${y}" r="3" class="f-${tone}"/>` +
     `</g></g>`
 
-  if (isPage) body += page(20, 136, W - 40)
+  if (isPage) body += page(20, 89, W - 40)
 
   return { source: svgDoc(W, height, body, css + BLOOM_CSS + (isPage ? PAGE_CSS : '')), width: W, height, alt: `${headline(r)}. ${label}. The next chat opens in ${r.project}.` }
 }
@@ -158,17 +158,14 @@ const PAGE_CSS =
 
 /** A sheet where words are written one by one, over and over: work, not a count. */
 function page(x: number, y: number, w: number): string {
-  let out = `<rect x="${x}" y="${y}" width="${w}" height="42" rx="9" class="f-muted-soft" fill-opacity=".6"/>`
+  let out = `<rect x="${x}" y="${y}" width="${w}" height="16" rx="8" class="f-muted-soft" fill-opacity=".6"/>`
   const widths = [34, 52, 22, 64, 40, 28, 58, 18, 46, 36]
   const words: [number, number, number][] = []
-  for (let line = 0, i = 0; line < 2; line++) {
-    for (let wx = x + 14; ; i++) {
-      const ww = widths[i % widths.length]!
-      if (wx + ww > x + w - (line ? 70 : 14)) break
-      words.push([wx, y + 11 + line * 14, ww])
-      wx += ww + 8
-    }
-    i += 3
+  for (let wx = x + 12, i = 0; ; i++) {
+    const ww = widths[i % widths.length]!
+    if (wx + ww > x + w - 12) break
+    words.push([wx, y + 5, ww])
+    wx += ww + 8
   }
   words.forEach(([wx, wy, ww], i) => {
     // Each word waits its turn; the last is written at 80% of the loop.

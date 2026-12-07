@@ -53,7 +53,7 @@
 ║      VPN on, still logged in, last deploy. Stops a call to an                ║
 ║      unreachable environment before it runs. Bring your own envs.            ║
 ║                                                                              ║
-║ [05] PASSALONG  .............................. v0.3.1                        ║
+║ [05] PASSALONG  .............................. v0.3.2                        ║
 ║      Chat getting long? Writes a handoff of all of it and starts a           ║
 ║      fresh chat with it, same project. A flower blooms as it works.          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
