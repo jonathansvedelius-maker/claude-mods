@@ -368,8 +368,8 @@ export const register: Register = on => {
       <Box flexDirection="column" alignItems="flex-start" gap={e.surface === 'terminal' ? 0 : 1}>
         {below}
         {picture}
-        {isWritingNow && <Text>Claude is writing the handoff · {pace(seconds, r.estimate ?? USUAL_SECONDS)}</Text>}
         <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center">
+          {isWritingNow && <Text>Claude is writing the handoff · {pace(seconds, r.estimate ?? USUAL_SECONDS)}</Text>}
           {buttons}
           {r.note !== '' && <Text dimColor>{r.note}</Text>}
         </Box>

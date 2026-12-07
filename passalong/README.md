@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: passalong  (as in a passalong plant, given to a friend)    ║
-║ VERSION      ...: 0.3.2   (was called stafett in 0.2.0)                      ║
+║ VERSION      ...: 0.3.3   (was called stafett in 0.2.0)                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app (best) + terminal                  ║
 ║ PROTECTION   ...: no network calls of its own, see the fine print            ║

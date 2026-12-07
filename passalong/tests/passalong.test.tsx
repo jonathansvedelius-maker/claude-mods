@@ -182,7 +182,7 @@ test('draws on every surface in every phase', async ($, on) => {
 })
 
 test('the drawing escapes text and is the same each time', async () => {
-  const r: Run = { phase: 'ready', tokens: 1, project: 'a&b', title: '<x>', words: 3, path: '', isDraft: false, note: '' }
+  const r: Run = { phase: 'ready', tokens: 1, project: 'p', title: 'a&b <x>', words: 3, path: '', isDraft: false, note: '' }
   expect(drawRelay(r, 600).source).toBe(drawRelay(r, 600).source)
   expect(drawRelay(r, 600).source).toContain('a&amp;b')
   expect(drawRelay(r, 600).source.includes('<x>')).toBe(false)
