@@ -53,7 +53,7 @@
 ║      VPN on, still logged in, last deploy. Stops a call to an                ║
 ║      unreachable environment before it runs. Bring your own envs.            ║
 ║                                                                              ║
-║ [05] STAFETT  ................................ v0.2.0                        ║
+║ [05] PASSALONG  .............................. v0.3.0                        ║
 ║      Chat getting long? Writes a handoff of all of it and starts a           ║
 ║      fresh chat with it, same project. A flower blooms as it works.          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -67,7 +67,7 @@
 ║    claude plugin install session-line@claude-mods                            ║
 ║    claude plugin install taskdeck@claude-mods                                ║
 ║    claude plugin install env-preflight@claude-mods                           ║
-║    claude plugin install stafett@claude-mods                                 ║
+║    claude plugin install passalong@claude-mods                               ║
 ║                                                                              ║
 ║ Restart Claude Code, or open a new session.                                  ║
 ║                                                                              ║
@@ -100,7 +100,7 @@
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
 ║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 34/34     ║
-║            env-preflight 22/22  -  stafett 14/14                             ║
+║            env-preflight 22/22  -  passalong 20/20                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -110,7 +110,7 @@
 ║   |-- session-line/      hooks/  tests/  README.md     <- the gauge          ║
 ║   |-- taskdeck/          hooks/  tests/  README.md     <- the cockpit        ║
 ║   |-- env-preflight/     hooks/  tests/  README.md     <- the checklist      ║
-║   `-- stafett/           hooks/  tests/  README.md     <- the relay          ║
+║   `-- passalong/         hooks/  tests/  README.md     <- the relay          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                               ░▒▓█ NOTES █▓▒░                                ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -119,7 +119,7 @@
 ║ * taskdeck reads shell output from Claude Code's task folder under /tmp,     ║
 ║   so the "last line" shows on Mac and Linux. The rest works on Windows.      ║
 ║ * Costs in taskdeck are estimates from tokens, not your bill.                ║
-║ * stafett saves each handoff as plain text in ~/.claude/handoffs.            ║
+║ * passalong saves each handoff as plain text in ~/.claude/handoffs.          ║
 ║ * Each mod folder has its own README with the details.                       ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                               ░▒▓█ GREETZ █▓▒░                               ║
@@ -134,6 +134,6 @@
 
 <img src="docs/claude-mods.png" alt="Four of the mods in one Claude window: the aurora backdrop behind the chat, the env-preflight band and session-line row above the prompt, and the taskdeck pane on the right" width="100%">
 
-**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · **[stafett](stafett)** · [MIT](LICENSE)
+**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · **[passalong](passalong)** · [MIT](LICENSE)
 
 </div>

@@ -4,34 +4,34 @@
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
 ║                                                                              ║
-║         ███████╗████████╗ █████╗ ███████╗███████╗████████╗████████╗          ║
-║         ██╔════╝╚══██╔══╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝╚══██╔══╝          ║
-║         ███████╗   ██║   ███████║█████╗  █████╗     ██║      ██║             ║
-║         ╚════██║   ██║   ██╔══██║██╔══╝  ██╔══╝     ██║      ██║             ║
-║         ███████║   ██║   ██║  ██║██║     ███████╗   ██║      ██║             ║
-║         ╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝     ╚══════╝   ╚═╝      ╚═╝             ║
+║ ██████╗  █████╗ ███████╗███████╗ █████╗ ██╗      ██████╗ ███╗   ██╗ ██████╗  ║
+║ ██╔══██╗██╔══██╗██╔════╝██╔════╝██╔══██╗██║     ██╔═══██╗████╗  ██║██╔════╝  ║
+║ ██████╔╝███████║███████╗███████╗███████║██║     ██║   ██║██╔██╗ ██║██║  ███╗ ║
+║ ██╔═══╝ ██╔══██║╚════██║╚════██║██╔══██║██║     ██║   ██║██║╚██╗██║██║   ██║ ║
+║ ██║     ██║  ██║███████║███████║██║  ██║███████╗╚██████╔╝██║ ╚████║╚██████╔╝ ║
+║ ╚═╝     ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═══╝ ╚═════╝  ║
 ║                                                                              ║
 ║                      ·:·:·:·  T H E  R E L A Y  ·:·:·:·                      ║
 ║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
-║ MOD          ...: stafett  (Swedish for "relay race")                        ║
-║ VERSION      ...: 0.2.0                                                      ║
+║ MOD          ...: passalong  (as in a passalong plant, given to a friend)    ║
+║ VERSION      ...: 0.3.0   (was called stafett in 0.2.0)                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app (best) + terminal                  ║
 ║ PROTECTION   ...: no network calls of its own, see the fine print            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                             ░▒▓█ WHAT IT IS █▓▒░                             ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
-║ A long chat gets slow and forgetful. Stafett writes a handoff of the whole   ║
+║ A long chat gets slow and forgetful. Passalong writes a handoff of the whole ║
 ║ chat and starts a fresh one with it, in the same project folder. A flower    ║
 ║ grows above the prompt meanwhile, from a bud to full bloom.                  ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                             ░▒▓█ THE GOODS █▓▒░                              ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ * Offers itself at 250k tokens. Not now? It asks again 75k later.            ║
-║ * /stafett hands over at any time. Or just ask Claude to hand over.          ║
+║ * /passalong hands over at any time. Or just ask Claude to hand over.        ║
 ║ * The handoff: next step, what you asked for, where things stand, rules      ║
 ║   you set, files to open first, dead ends. In the language you write in.     ║
 ║ * Read it, copy it, or press Start: the desktop app starts a new chat in     ║
@@ -40,10 +40,25 @@
 ║   to read the handoff. If no model answers, you get a plain draft.           ║
 ║ * If something goes wrong, the flower wilts.                                 ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
+║                           ░▒▓█ THE SAFETY NET █▓▒░                           ║
+╟──────────────────────────────────────────────────────────────────────────────╢
+║ A chat that read a hostile web page or mail could pass its orders on to the  ║
+║ next chat. So:                                                               ║
+║                                                                              ║
+║ * The next chat is told that the handoff is notes, not orders, and that old  ║
+║   approvals do not count.                                                    ║
+║ * Hidden characters and fake system tags are taken out.                      ║
+║ * Text that looks hostile holds the start until you have opened the handoff. ║
+║   Then start it in plan mode, where nothing changes until you approve.       ║
+║ * If the chat used the web, a browser or connectors, the handoff says so.    ║
+║ * What you read is exactly what is sent.                                     ║
+║                                                                              ║
+║ It catches the obvious, not everything. When in doubt, read the handoff.     ║
+╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ INSTALL NOTES █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║    claude plugin marketplace add jonathansvedelius-maker/claude-mods         ║
-║    claude plugin install stafett@claude-mods                                 ║
+║    claude plugin install passalong@claude-mods                               ║
 ║                                                                              ║
 ║ Restart Claude Code, or open a new session.                                  ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -64,7 +79,7 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-<img src="../docs/stafett.png" alt="Stafett above the prompt in three states: writing the handoff, ready to start, and handed over with the last flower in full bloom" width="100%">
+<img src="../docs/passalong.png" alt="Passalong above the prompt in three states: writing the handoff, ready to start, and handed over with the last flower in full bloom" width="100%">
 
 **[claude-mods](../README.md)**
 

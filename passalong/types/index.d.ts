@@ -16,12 +16,18 @@ export type Run = {
   isDraft: boolean
   /** One line under the drawing: what happened, or what to do. */
   note: string
+  /** What the safety check found in the handoff; a start waits for a look when there is any. */
+  flags?: string[]
+  /** Where the chat read what others wrote. */
+  sources?: string[]
+  /** The user has opened the handoff to look. */
+  isReviewed?: boolean
   /** How long the writing usually takes, in seconds; set as it starts. */
   estimate?: number
 }
 
 declare module 'claude-code' {
   interface PluginState {
-    stafett: { run: Run | null; text: string; seconds: number }
+    passalong: { run: Run | null; text: string; seconds: number }
   }
 }

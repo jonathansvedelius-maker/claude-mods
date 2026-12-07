@@ -56,6 +56,7 @@ export function headline(r: Run): string {
 export function badge(r: Run): [string, Tone] {
   if (r.phase === 'failed') return ['Error', 'fail']
   if (r.phase === 'started') return ['New chat running', 'ok']
+  if (r.phase === 'ready' && r.flags?.length) return ['Check first', 'warn']
   if (r.phase === 'ready') return r.isDraft ? ['Plain draft', 'warn'] : [`Ready · ${r.words} words`, 'ok']
   if (isLive(r.phase)) return ['Working', 'accent']
   if (r.phase === 'queued') return ['Waiting', 'muted']

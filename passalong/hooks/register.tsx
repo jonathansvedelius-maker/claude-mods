@@ -3,22 +3,23 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Run } from '../types'
 import { badge, drawRelay, headline, isLive, pace } from './draw'
+import { clean, inspect, seal, sourcesIn } from './guard'
 import { asksIn, baseName, draftText, filesIn, handoffPrompt, newChatUrl, redact, slashes, slug, stampOf, titleOf, transcriptTail, unfence, type Facts } from './note'
 
-// Stafett (Swedish for "relay race"): writes a handoff of the chat and starts the
-// next chat with it, in the same project. Offers itself at OFFER_AT tokens;
-// /stafett at any time.
+// Passalong (a passalong plant is one gardeners hand on to each other): writes a
+// handoff of the chat and starts the next chat with it, in the same project.
+// Offers itself at OFFER_AT tokens; /passalong at any time.
 
 const OFFER_AT = 250_000
 const SNOOZE = 75_000
 const USUAL_SECONDS = 40
-const PANE = 'stafett'
-const TOOL = 'mcp__stafett__hand_over'
+const PANE = 'passalong'
+const TOOL = 'mcp__passalong__hand_over'
 
-const runAtom = atom({ plugin: 'stafett', key: 'run' } as const, null)
-const textAtom = atom({ plugin: 'stafett', key: 'text' } as const, '')
+const runAtom = atom({ plugin: 'passalong', key: 'run' } as const, null)
+const textAtom = atom({ plugin: 'passalong', key: 'text' } as const, '')
 /** Seconds the model has been writing. Apart from the run, so a tick leaves the drawing as it is. */
-const secondsAtom = atom({ plugin: 'stafett', key: 'seconds' } as const, 0)
+const secondsAtom = atom({ plugin: 'passalong', key: 'seconds' } as const, 0)
 
 type $ = EngineInterface
 
@@ -118,12 +119,27 @@ async function write($: $) {
     }
     if (reply) await $.store.set('seconds', Math.max(10, Math.round((typeof usual === 'number' ? usual + (await since()) : 2 * (await since())) / 2)))
     await patch($, { phase: 'saving' })
-    const text = redact(reply ? unfence(reply) : draftText(f))
-    const title = titleOf(text)
+    const raw = redact(reply ? unfence(reply) : draftText(f))
+    const flags = inspect(raw)
+    const sources = sourcesIn(messages)
+    const body = clean(raw)
+    const title = titleOf(body)
+    // What is shown, saved, copied and sent is this one text.
+    const text = seal(body, sources, flags)
     const path = `${slashes(await homeDir($))}/handoffs/${stampOf(await $.clock.now())}-${slug(title)}.md`
     await $.fs.write(path, `${text}\n`)
     await update($, textAtom, () => text)
-    await patch($, { phase: 'ready', title, path, words: text.split(/\s+/).length, isDraft: reply === undefined })
+    await patch($, {
+      phase: 'ready',
+      title,
+      path,
+      words: body.split(/\s+/).length,
+      isDraft: reply === undefined,
+      flags,
+      sources,
+      isReviewed: false,
+      note: flags.length ? `Read it before you start. The check found: ${flags.join(', ')}.` : '',
+    })
   } catch (err) {
     await patch($, { phase: 'failed', note: String(err instanceof Error ? err.message : err).slice(0, 160) })
   } finally {
@@ -148,14 +164,16 @@ async function copy($: $, surface: string | undefined) {
  * The next chat, in this chat's project. The app starts it itself where it
  * lets a mod ask; else its link opens a filled-in chat with the folder named.
  */
-async function startNext($: $) {
+async function startNext($: $, isPlan = false) {
   const r = await read($, runAtom)
   if (!r || r.phase !== 'ready' || isStarting) return
+  if (r.flags?.length && !r.isReviewed) return
   isStarting = true
   try {
     const root = await $.session.root()
     const text = await read($, textAtom)
     await patch($, { phase: 'starting', note: '' })
+    const before = new Set((await listChats($))?.map(x => x.sessionId))
     const started = await $.mcp
       .call('ccd_session', 'start_session', {
         initiation: 'user_asked',
@@ -164,11 +182,13 @@ async function startNext($: $) {
         use_worktree: false,
         title: r.title,
         prompt: text,
+        // The app itself then keeps the new chat from changing anything unasked.
+        ...(isPlan ? { permission_mode: 'plan' } : {}),
         background: `Continues an earlier chat in the project \`${slashes(root)}\`. The whole handoff is in the task and saved in \`${r.path}\`. This chat replaces the old one: first call mcp__ccd_session_mgmt__detach_session with session_id "self" if you have that tool, and carry on if it is refused.`,
       })
       .catch(() => undefined)
     if (started && !started.isError) {
-      const found = await findStarted($, r.title, JSON.stringify(started.content))
+      const found = await findStarted($, r.title, before, JSON.stringify(started.content))
       if (found.isMissing) {
         // Neither the answer nor the app's list shows it: a link too could make two chats.
         const why = started.content.map(c => ('text' in c ? String(c.text) : '')).join(' ').replace(/\s+/g, ' ').slice(0, 160)
@@ -183,6 +203,10 @@ async function startNext($: $) {
         note: isShown ? '' : `Open “${r.title}” in the sidebar. It is already working.`,
       })
     }
+    if (isPlan) {
+      // A link cannot ask for plan mode, so it is no stand-in here.
+      return await patch($, { phase: 'ready', note: 'The app could not start it in plan mode. Use Copy and paste it into a chat in plan mode.' })
+    }
     await openLink($, newChatUrl(root, r.path))
     await patch($, { phase: 'ready', note: `New chat opened. Check that the folder is ${r.project}, then send.` })
   } catch {
@@ -192,27 +216,41 @@ async function startNext($: $) {
   }
 }
 
+/** Opens a handoff the check found something in; only then can it be started. */
+async function review($: $) {
+  await $.ui.open({ id: PANE, title: 'Handoff' })
+  await patch($, { isReviewed: true })
+}
+
 /** Calls one of the app's own tools; whether it took. */
 const callApp = ($: $, server: string, tool: string, args: Record<string, unknown>) =>
   $.mcp.call(server, tool, args).then(a => !a.isError, () => false)
 
-/**
- * The chat that was just started. Its id may be missing from the answer (its
- * wording is the app's own, and a mod that hides secrets may cut an id out), so
- * the app's list is asked too. Missing only when the list came and lacks it.
- */
-async function findStarted($: $, title: string, answer: string): Promise<{ id?: string; isMissing: boolean }> {
-  const id = /local_[\w-]+/.exec(answer)?.[0]
-  if (id) return { id, isMissing: false }
+type Chat = { sessionId?: string; title?: string }
+
+/** The chats the app ties to this one; undefined when it does not say. */
+async function listChats($: $): Promise<Chat[] | undefined> {
   try {
     const listed = await $.mcp.call('ccd_session_mgmt', 'list_sessions', { linked: true })
-    if (listed.isError) return { isMissing: false }
-    const rows = JSON.parse(listed.content.map(c => ('text' in c ? String(c.text) : '')).join('')) as { sessionId?: string; title?: string }[]
-    const row = rows.find(x => x.title === title)
-    return row ? { id: row.sessionId, isMissing: false } : { isMissing: true }
+    if (listed.isError) return undefined
+    const rows: unknown = JSON.parse(listed.content.map(c => ('text' in c ? String(c.text) : '')).join(''))
+    return Array.isArray(rows) ? (rows as Chat[]) : undefined
   } catch {
-    return { isMissing: false }
+    return undefined
   }
+}
+
+/**
+ * The chat that was just started. Its id is taken from the app's list alone: a
+ * row with this title that was not there before. The answer is loose text that
+ * may repeat the title, so an id in it shows that a chat started, not which.
+ */
+async function findStarted($: $, title: string, before: ReadonlySet<string | undefined>, answer: string): Promise<{ id?: string; isMissing: boolean }> {
+  const rows = await listChats($)
+  const fresh = rows?.filter(x => x.title === title && !before.has(x.sessionId)) ?? []
+  const id = fresh.length === 1 ? fresh[0]!.sessionId : undefined
+  if (id && /^local_[\w-]+$/.test(id)) return { id, isMissing: false }
+  return { isMissing: rows !== undefined && fresh.length === 0 && !/local_[\w-]+/.test(answer) }
 }
 
 async function openLink($: $, url: string) {
@@ -227,7 +265,7 @@ async function openLink($: $, url: string) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'stafett', description: 'Write a handoff of this chat and start a new chat with it' })
+    await $.command.register({ name: 'passalong', description: 'Write a handoff of this chat and start a new chat with it' })
     await $.tool.register({
       name: 'hand_over',
       description:
@@ -266,7 +304,7 @@ export const register: Register = on => {
     return done
   })
 
-  on('command.run', { command: 'stafett' }, async $ => {
+  on('command.run', { command: 'passalong' }, async $ => {
     isTurnRunning = false
     await request($)
     return { text: 'Writing the handoff, usually in under a minute. Follow it above the prompt.' }
@@ -292,6 +330,14 @@ export const register: Register = on => {
           <Button key="write" variant="primary" label="Hand over" onPress={() => request($)} />
           <Button key="compact" label="Compact here" onPress={() => compact($)} />
           {close('Not now')}
+        </Box>
+      ) : r.phase === 'ready' && r.flags?.length ? (
+        <Box key="b" flexDirection="row" gap={1} flexWrap="wrap">
+          <Button key="review" {...(r.isReviewed ? {} : { variant: 'primary' as const })} label="Read" onPress={() => review($)} />
+          {r.isReviewed && <Button key="plan" variant="primary" label="Start in plan mode" onPress={() => void startNext($, true)} />}
+          {r.isReviewed && <Button key="start" label="Start as usual" onPress={() => void startNext($)} />}
+          <Button key="copy" label="Copy" onPress={p => copy($, p.surface)} />
+          {close('Close')}
         </Box>
       ) : r.phase === 'ready' ? (
         <Box key="b" flexDirection="row" gap={1} flexWrap="wrap">
@@ -338,9 +384,11 @@ export const register: Register = on => {
     const { Box, Markdown, Text } = $.ui.resolve(e)
     const text = await read($, textAtom)
     const r = await read($, runAtom)
-    if (!text) return <Text dimColor>No handoff yet. Type /stafett.</Text>
+    if (!text) return <Text dimColor>No handoff yet. Type /passalong.</Text>
     return (
       <Box flexDirection="column" gap={1}>
+        {r?.flags?.length ? <Text bold>The check found: {r.flags.join(', ')}</Text> : null}
+        {r?.sources?.length ? <Text dimColor>This chat read outside content: {r.sources.join(', ')}. Look for anything you did not ask for.</Text> : null}
         <Markdown text={text} />
         {r?.path ? <Text dimColor>{r.path}</Text> : null}
       </Box>
