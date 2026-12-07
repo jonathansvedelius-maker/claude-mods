@@ -1,0 +1,6 @@
+{
+  "name": "stafett",
+  "version": "0.2.0",
+  "description": "Writes a handoff of the whole chat and starts a new chat with it, in the same project",
+  "types": "./types/index.d.ts"
+}

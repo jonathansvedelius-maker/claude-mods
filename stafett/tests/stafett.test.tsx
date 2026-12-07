@@ -1,0 +1,211 @@
+import { expect, test } from 'claude-code/testing'
+
+import type { Phase, Run } from '../types'
+import { drawRelay, pace } from '../hooks/draw'
+import { filesIn, newChatUrl, redact, slug, titleOf, unfence } from '../hooks/note'
+
+const ROOT = 'C:\\Users\\me\\projects\\My App'
+const BAND = {
+  plugin: 'stafett',
+  component: 'AbovePrompt',
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, bodyColumns: 90, maxRows: 20 },
+} as const
+
+type Opts = { fork?: 'ok' | 'none'; complete?: 'ok' | 'none'; start?: 'ok' | 'error' | 'throws' | 'noid' | 'missing' | 'nolist'; tokens?: number; status?: string }
+
+function engine(on: any, o: Opts = {}) {
+  const state = new Map<string, unknown>()
+  const seen = { files: new Map<string, string>(), mcp: [] as any[][], run: [] as string[][] }
+  on('state.get', (_: any, e: any) => ({ value: { value: state.get(e.key), version: 1 } }))
+  on('state.set', (_: any, e: any) => {
+    state.set(e.key, e.value)
+    return { value: { isSet: true, version: 1 } }
+  })
+  on('command.register', () => ({ value: { command: 'stafett' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__stafett__hand_over' } }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: ROOT }))
+  // A shell `cd` has moved the cwd elsewhere: it must not matter.
+  on('session.cwd', () => ({ value: 'C:\\Users\\me\\elsewhere' }))
+  on('session.info', () => ({ value: { platform: 'windows', state: { status: o.status ?? 'idle' } } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: o.tokens ?? 260_000 }, rateLimits: [] } }))
+  on('session.messages', () => ({ value: [{ role: 'user', text: 'Fix the menu', toolUses: [] }] }))
+  on('session.measure', (_: any, e: any) => ({}))
+  on('turn.complete', () => ({}))
+  on('tool.call', () => ({ result: {} }))
+  on('clock.now', () => ({ value: Date.UTC(2026, 11, 7, 12) }))
+  on('env.get', (_: any, e: any) => ({ value: e.name === 'USERPROFILE' ? 'C:\\Users\\me' : undefined }))
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', (_: any, e: any) => {
+    state.set('store:' + e.key, e.value)
+    return { value: undefined }
+  })
+  on('ui.toast', () => ({ value: undefined }))
+  on('clock.every', () => ({ value: { cancel() {} } }))
+  on('fs.write', (_: any, e: any) => {
+    seen.files.set(e.path, e.text ?? e.content ?? e.data)
+    return { value: undefined }
+  })
+  on('process.run', (_: any, e: any) => {
+    seen.run.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('model.fork', () => ({ value: o.fork === 'none' ? { isAnswered: false, reason: 'nothing-to-fork' } : { isAnswered: true, text: '# Fix the menu\n\nNext step.', usage: {} } }))
+  on('model.complete', () => ({ value: o.complete === 'ok' ? { isAnswered: true, text: '# From the tail', usage: {} } : { isAnswered: false, reason: 'empty-reply' } }))
+  on('mcp.call', (_: any, e: any) => {
+    seen.mcp.push([e.server, e.tool, e.args])
+    if (o.start === 'throws') throw new Error('no such server')
+    if (e.tool === 'list_sessions') {
+      if (o.start === 'nolist') throw new Error('gone')
+      const rows = o.start === 'missing' ? [] : [{ sessionId: 'local_listed-1', title: 'Fix the menu' }]
+      return { value: { isError: false, content: [{ type: 'text', text: JSON.stringify(rows) }] } }
+    }
+    const text = o.start && o.start !== 'ok' && o.start !== 'error' ? 'ok' : 'Started: local_abc-123'
+    return { value: { isError: o.start === 'error', content: [{ type: 'text', text }] } }
+  })
+  on('ui.render', ($: any, e: any) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine row</Text>
+  })
+  return { ...seen, state, run_: () => state.get('run') as Run | null }
+}
+
+
+const begin = ($: any) => $.session.start({ cwd: ROOT, surface: 'desktop', isInteractive: true })
+
+async function written($: any, w: ReturnType<typeof engine>) {
+  await begin($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await $.command.run({ command: 'stafett', args: '' })
+  for (let i = 0; i < 60 && w.run_()?.phase !== 'ready'; i++) await ui.find({ type: 'Text' })
+  expect(w.run_()?.phase).toBe('ready')
+  // The state faked here redraws nothing by itself.
+  await ui.unmount()
+  return $.ui.mount({ ...BAND, surface: 'desktop' })
+}
+
+async function pressStart(ui: any, w: ReturnType<typeof engine>) {
+  await ui.press({ key: 'start' })
+  for (let i = 0; i < 60 && (w.run_()?.phase === 'starting' || (w.run_()?.note === '' && w.run_()?.phase === 'ready')); i++) await ui.find({ type: 'Text' })
+}
+
+test('writes a handoff, saves it, and keeps the rows beneath', async ($, on) => {
+  const w = engine(on)
+  const ui = await written($, w)
+  expect(w.run_()?.title).toBe('Fix the menu')
+  expect(w.run_()?.isDraft).toBe(false)
+  expect(([...w.files.keys()][0] ?? '').split(String.fromCharCode(92)).join('/')).toContain('C:/Users/me/.claude/handoffs/2026-12-07-')
+  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
+  expect(await ui.find({ key: 'start' })).toBeDefined()
+})
+
+test('starts the next chat through the app and detaches it', async ($, on) => {
+  const w = engine(on)
+  const ui = await written($, w)
+  await pressStart(ui, w)
+  expect(w.run_()?.phase).toBe('started')
+  expect(w.mcp.map(c => c[1]).join()).toBe('start_session,open_session_in,detach_session')
+  expect(w.mcp[0]![2].prompt).toContain('# Fix the menu')
+  expect(w.mcp[0]![2].use_worktree).toBe(false)
+  expect(w.mcp[0]![2].background.length > 80).toBe(true)
+  expect(w.mcp[2]![2].session_id).toBe('local_abc-123')
+  expect(w.run.some(a => a[0] === 'rundll32.exe')).toBe(false)
+})
+
+for (const start of ['error', 'throws'] as const) {
+  test(`falls back to a link with the project folder (${start})`, async ($, on) => {
+    const w = engine(on, { start })
+    const ui = await written($, w)
+    await pressStart(ui, w)
+    const link = w.run.find(a => a[0] === 'rundll32.exe')?.[2] ?? ''
+    expect(new URL(link).searchParams.get('folder')).toBe(ROOT)
+    expect(link.length < 2000).toBe(true)
+    expect(w.run_()?.phase).toBe('ready')
+  })
+}
+
+for (const start of ['noid', 'nolist'] as const) {
+  test(`an answer without an id still counts as started (${start})`, async ($, on) => {
+    const w = engine(on, { start })
+    const ui = await written($, w)
+    await pressStart(ui, w)
+    expect(w.run_()?.phase).toBe('started')
+    expect(w.mcp.filter(c => c[1] === 'start_session').length).toBe(1)
+    expect(w.run.some(a => a[0] === 'rundll32.exe')).toBe(false)
+  })
+}
+
+test('a chat the app does not list is not claimed, and the answer shows', async ($, on) => {
+  const w = engine(on, { start: 'missing' })
+  const ui = await written($, w)
+  await pressStart(ui, w)
+  expect(w.run_()?.phase).toBe('ready')
+  expect(w.run_()?.note).toContain('It answered: ok')
+  expect(w.run.some(a => a[0] === 'rundll32.exe')).toBe(false)
+})
+
+test('nothing to fork: a fresh model reads the tail', async ($, on) => {
+  const w = engine(on, { fork: 'none', complete: 'ok' })
+  await written($, w)
+  expect(w.run_()?.title).toBe('From the tail')
+})
+
+test('no model at all: a draft', async ($, on) => {
+  const w = engine(on, { fork: 'none', complete: 'none' })
+  await written($, w)
+  expect(w.run_()?.isDraft).toBe(true)
+  expect(String(w.state.get('text'))).toContain('Fix the menu')
+})
+
+test('asked mid-turn it waits for the turn to end', async ($, on) => {
+  const w = engine(on, { status: 'busy' })
+  await begin($)
+  await ($ as any).tool.call({ tool: 'mcp__stafett__hand_over' })
+  expect(w.run_()?.phase).toBe('queued')
+})
+
+test('draws on every surface in every phase', async ($, on) => {
+  const w = engine(on)
+  await begin($)
+  for (const phase of ['offer', 'queued', 'reading', 'writing', 'saving', 'ready', 'starting', 'started', 'failed'] as Phase[]) {
+    w.state.set('run', { phase, tokens: 1, project: 'p', title: 't', words: 1, path: '', isDraft: false, note: 'a note' })
+    for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
+      const ui = await $.ui.mount({ ...BAND, surface } as never)
+      expect(await ui.find({ type: 'Text', text: /a note/ } as never)).toBeDefined()
+      await ui.unmount()
+    }
+  }
+})
+
+test('the drawing escapes text and is the same each time', async () => {
+  const r: Run = { phase: 'ready', tokens: 1, project: 'a&b', title: '<x>', words: 3, path: '', isDraft: false, note: '' }
+  expect(drawRelay(r, 600).source).toBe(drawRelay(r, 600).source)
+  expect(drawRelay(r, 600).source).toContain('a&amp;b')
+  expect(drawRelay(r, 600).source.includes('<x>')).toBe(false)
+})
+
+test('while writing, the time shows and a tick leaves the drawing alone', async ($, on) => {
+  const w = engine(on)
+  await begin($)
+  w.state.set('run', { phase: 'writing', tokens: 1, project: 'p', title: '', words: 0, path: '', isDraft: false, note: '', estimate: 40 })
+  const sources: unknown[] = []
+  for (const s of [3, 12]) {
+    w.state.set('seconds', s)
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+    expect((await ui.find({ type: 'Text', text: /Claude is writing/ } as never))?.text).toContain(`${s} s of about 40 s`)
+    sources.push(((await ui.find({ type: 'Svg' } as never)) as any)?.props?.source)
+    await ui.unmount()
+  }
+  expect(sources[0]).toBe(sources[1])
+  expect(pace(55, 40)).toContain('longer')
+})
+
+test('text helpers', async () => {
+  expect(redact('k sk-abcdefghijklmnopqrstu')).toBe('k <secret removed>')
+  expect(redact('postgres://u:not-a-real-one@h/db')).toBe('postgres://u:<secret removed>@h/db')
+  expect(slug('Café menu!')).toBe('cafe-menu')
+  expect(titleOf('# Handoff: Menu\nx')).toBe('Menu')
+  expect(unfence('```md\n# A\n```')).toBe('# A')
+  expect(newChatUrl('C:\\é b', 'x')).toContain('folder=C%3A%5C%C3%A9%20b')
+  expect(filesIn([{ role: 'assistant', text: '', toolUses: [{ tool: 'Edit', input: { file_path: 'C:\\a\\b.ts' } }] }] as never).join()).toBe('C:/a/b.ts')
+})

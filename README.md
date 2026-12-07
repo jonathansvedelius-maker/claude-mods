@@ -18,17 +18,17 @@
 ║                     ██║ ╚═╝ ██║╚██████╔╝██████╔╝███████║                     ║
 ║                     ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝                     ║
 ║                                                                              ║
-║     ·:·:·:·  F O U R   M O D S   F O R   C L A U D E   C O D E  ·:·:·:·      ║
+║     ·:·:·:·  F I V E   M O D S   F O R   C L A U D E   C O D E  ·:·:·:·      ║
 ║ █▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░▒▓█▓▒░ ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ RELEASE NAME ...: Claude.Mods.2026.PUBLiC.MAC.WiN-JSM                        ║
-║ RELEASE DATE ...: 2026-12-03                                                 ║
+║ RELEASE DATE ...: 2026-12-07                                                 ║
 ║ SUPPLIER     ...: jonathansvedelius-maker  [ one-man group, one-man QA ]     ║
 ║ PLATFORM     ...: Claude Code (desktop app / CLI)  -  Mac + Windows          ║
 ║ LANGUAGE     ...: TypeScript + TSX, a little hand-rolled SVG                 ║
-║ FORMAT       ...: 4 x mod, one marketplace                                   ║
+║ FORMAT       ...: 5 x mod, one marketplace                                   ║
 ║ LICENSE      ...: MIT  -  copy it, fork it, mod it                           ║
 ║ PROTECTION   ...: none. no network calls home, tests included                ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -52,6 +52,10 @@
 ║      Lights above the prompt for your own environments: reachable,           ║
 ║      VPN on, still logged in, last deploy. Stops a call to an                ║
 ║      unreachable environment before it runs. Bring your own envs.            ║
+║                                                                              ║
+║ [05] STAFETT  ................................ v0.2.0                        ║
+║      Chat getting long? Writes a handoff of all of it and starts a           ║
+║      fresh chat with it, same project. A flower blooms as it works.          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ INSTALL NOTES █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -63,6 +67,7 @@
 ║    claude plugin install session-line@claude-mods                            ║
 ║    claude plugin install taskdeck@claude-mods                                ║
 ║    claude plugin install env-preflight@claude-mods                           ║
+║    claude plugin install stafett@claude-mods                                 ║
 ║                                                                              ║
 ║ Restart Claude Code, or open a new session.                                  ║
 ║                                                                              ║
@@ -95,7 +100,7 @@
 ║    claude plugin test .          # the mod's own test suite                  ║
 ║                                                                              ║
 ║ Last run:  aurora-backdrop 25/25  -  session-line 7/7  -  taskdeck 34/34     ║
-║            env-preflight 22/22                                               ║
+║            env-preflight 22/22  -  stafett 14/14                             ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                           ░▒▓█ NFO  /  LAYOUT █▓▒░                           ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -104,7 +109,8 @@
 ║   |-- aurora-backdrop/   hooks/  tests/  README.md     <- the mood lighting  ║
 ║   |-- session-line/      hooks/  tests/  README.md     <- the gauge          ║
 ║   |-- taskdeck/          hooks/  tests/  README.md     <- the cockpit        ║
-║   `-- env-preflight/     hooks/  tests/  README.md     <- the checklist      ║
+║   |-- env-preflight/     hooks/  tests/  README.md     <- the checklist      ║
+║   `-- stafett/           hooks/  tests/  README.md     <- the relay          ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                               ░▒▓█ NOTES █▓▒░                                ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
@@ -113,6 +119,7 @@
 ║ * taskdeck reads shell output from Claude Code's task folder under /tmp,     ║
 ║   so the "last line" shows on Mac and Linux. The rest works on Windows.      ║
 ║ * Costs in taskdeck are estimates from tokens, not your bill.                ║
+║ * stafett saves each handoff as plain text in ~/.claude/handoffs.            ║
 ║ * Each mod folder has its own README with the details.                       ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                               ░▒▓█ GREETZ █▓▒░                               ║
@@ -125,8 +132,8 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-<img src="docs/claude-mods.png" alt="All four mods in one Claude window: the aurora backdrop behind the chat, the env-preflight band and session-line row above the prompt, and the taskdeck pane on the right" width="100%">
+<img src="docs/claude-mods.png" alt="Four of the mods in one Claude window: the aurora backdrop behind the chat, the env-preflight band and session-line row above the prompt, and the taskdeck pane on the right" width="100%">
 
-**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · [MIT](LICENSE)
+**[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · **[stafett](stafett)** · [MIT](LICENSE)
 
 </div>
