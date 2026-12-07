@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: passalong  (as in a passalong plant, given to a friend)    ║
-║ VERSION      ...: 0.3.0   (was called stafett in 0.2.0)                      ║
+║ VERSION      ...: 0.3.1   (was called stafett in 0.2.0)                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app (best) + terminal                  ║
 ║ PROTECTION   ...: no network calls of its own, see the fine print            ║
@@ -48,7 +48,7 @@
 ║ * The next chat is told that the handoff is notes, not orders, and that old  ║
 ║   approvals do not count.                                                    ║
 ║ * Hidden characters and fake system tags are taken out.                      ║
-║ * Text that looks hostile holds the start until you have opened the handoff. ║
+║ * Text that looks hostile holds the start until you say you have read it.    ║
 ║   Then start it in plan mode, where nothing changes until you approve.       ║
 ║ * If the chat used the web, a browser or connectors, the handoff says so.    ║
 ║ * What you read is exactly what is sent.                                     ║

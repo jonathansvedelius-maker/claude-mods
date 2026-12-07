@@ -138,7 +138,7 @@ async function write($: $) {
       flags,
       sources,
       isReviewed: false,
-      note: flags.length ? `Read it before you start. The check found: ${flags.join(', ')}.` : '',
+      note: flags.length ? `Open Read and confirm at the end before you start. The check found: ${flags.join(', ')}.` : '',
     })
   } catch (err) {
     await patch($, { phase: 'failed', note: String(err instanceof Error ? err.message : err).slice(0, 160) })
@@ -214,12 +214,6 @@ async function startNext($: $, isPlan = false) {
   } finally {
     isStarting = false
   }
-}
-
-/** Opens a handoff the check found something in; only then can it be started. */
-async function review($: $) {
-  await $.ui.open({ id: PANE, title: 'Handoff' })
-  await patch($, { isReviewed: true })
 }
 
 /** Calls one of the app's own tools; whether it took. */
@@ -333,7 +327,7 @@ export const register: Register = on => {
         </Box>
       ) : r.phase === 'ready' && r.flags?.length ? (
         <Box key="b" flexDirection="row" gap={1} flexWrap="wrap">
-          <Button key="review" {...(r.isReviewed ? {} : { variant: 'primary' as const })} label="Read" onPress={() => review($)} />
+          <Button key="review" {...(r.isReviewed ? {} : { variant: 'primary' as const })} label="Read" onPress={() => $.ui.open({ id: PANE, title: 'Handoff' })} />
           {r.isReviewed && <Button key="plan" variant="primary" label="Start in plan mode" onPress={() => void startNext($, true)} />}
           {r.isReviewed && <Button key="start" label="Start as usual" onPress={() => void startNext($)} />}
           <Button key="copy" label="Copy" onPress={p => copy($, p.surface)} />
@@ -381,7 +375,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Markdown, Text } = $.ui.resolve(e)
+    const { Box, Button, Markdown, Text } = $.ui.resolve(e)
     const text = await read($, textAtom)
     const r = await read($, runAtom)
     if (!text) return <Text dimColor>No handoff yet. Type /passalong.</Text>
@@ -390,6 +384,9 @@ export const register: Register = on => {
         {r?.flags?.length ? <Text bold>The check found: {r.flags.join(', ')}</Text> : null}
         {r?.sources?.length ? <Text dimColor>This chat read outside content: {r.sources.join(', ')}. Look for anything you did not ask for.</Text> : null}
         <Markdown text={text} />
+        {r?.phase === 'ready' && r.flags?.length && !r.isReviewed ? (
+          <Button key="confirm" label="I have read it, let me start" onPress={() => patch($, { isReviewed: true, note: 'Start in plan mode to be safe: nothing changes until you approve.' })} />
+        ) : null}
         {r?.path ? <Text dimColor>{r.path}</Text> : null}
       </Box>
     )

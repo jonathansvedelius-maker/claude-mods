@@ -1,6 +1,6 @@
 {
   "name": "passalong",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Writes a handoff of the whole chat and starts a new chat with it, in the same project",
   "types": "./types/index.d.ts"
 }
