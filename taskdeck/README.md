@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.3.1                                                      ║
+║ VERSION      ...: 2.4.0                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║
@@ -42,8 +42,11 @@
 ║ * Active cards: spinner, title, how long the job has run, kind and status, a ║
 ║   localhost:PORT link when a port was found, the last line the job printed,  ║
 ║   and a Stop button (runs TaskStop). Hover to see the whole command. An      ║
-║   agent card says in grey how long the model has been thinking or a tool has ║
-║   been running, and turns to a yellow "quiet" after a minute with neither.   ║
+║   agent card is two lines: Clawd, its title, cost, run time and Stop, then   ║
+║   what it does now, its tool count and a slim context bar; hover for its     ║
+║   type and model. It says in grey how long the model has been thinking or a  ║
+║   tool has been running, and turns to a yellow "quiet" after a minute with   ║
+║   neither.                                                                   ║
 ║ * Done: one line per finished job (check = done, cross = failed, square =    ║
 ║   stopped), with run time and cost in columns that line up, and tools and    ║
 ║   tokens too in a wide pane. A failure always goes first. Press the ▸ before ║
