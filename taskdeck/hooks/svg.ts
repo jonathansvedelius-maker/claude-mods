@@ -12,10 +12,12 @@ const MUTED = '#a1a1aa'
 const EASE = 'calcMode="spline" keyTimes="0;1" keySplines="0.22 1 0.36 1"'
 const FONT = 'font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif"'
 
-const svg = (w: number, h: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
-
 const r1 = (n: number) => Math.round(n * 10) / 10
+
+/** `scale` draws the same art smaller or larger: the viewBox keeps the art's own units. */
+const svg = (w: number, h: number, body: string, scale = 1) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${r1(w * scale)}" height="${r1(h * scale)}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+
 
 const COLOR = /^#[0-9a-fA-F]{3,8}$/
 /** A colour that is not a plain hex never reaches the markup. */
@@ -40,9 +42,7 @@ export const METER_H = 8
  * red along the whole track, so the fill's end shows how full the window is.
  * `animate` grows the fill from `fromPct` to `pct` (and lets one sweep of
  * light follow it): pass it only right after the value changed. */
-export const meterSvg = (pct: number, fromPct: number, animate: boolean): string => {
-  const W = METER_W
-  const H = METER_H
+export const meterSvg = (pct: number, fromPct: number, animate: boolean, W = METER_W, H = METER_H): string => {
   const width = (p: number) => (p <= 0 ? 0 : r1(Math.max(H, (Math.min(100, p) / 100) * W)))
   const to = width(pct)
   const from = width(fromPct)
@@ -118,6 +118,8 @@ export const orbitSvg = (colors: string[]): string => {
 const P = 2.5
 export const CLAWD_W = 12 * P
 export const CLAWD_H = 11 * P
+/** The art pixel on an agent card: 2 px, a whole number so the edges stay crisp. */
+export const CARD_P = 2
 
 type Sprite = { color: string; rows: [string, string, string]; accent?: { color: string; rows: [string, string, string] }; spin?: boolean }
 
@@ -167,10 +169,10 @@ const px = (rows: string[], top: number, color: string, extra = '') => {
   return out.join('')
 }
 
-/** Clawd in a hat, as pixel art. Running: he walks (legs step, body bobs) and
+/** Clawd in a hat, as pixel art, `pixel` px to an art pixel (12 × 11 of them). Running: he walks (legs step, body bobs) and
  * blinks; waiting: he breathes slowly and blinks; failed: x-eyes and red;
  * stopped: grey and still; done: still, with a small green badge. */
-export const clawdSvg = (hat: Hat, mood: Mood): string => {
+export const clawdSvg = (hat: Hat, mood: Mood, pixel = P): string => {
   const sprite = HAT_SPRITES[hat] ?? HAT_SPRITES.hardhat
   const grey = mood === 'stop'
   const body = BODY_COLOR[mood]
@@ -228,7 +230,7 @@ export const clawdSvg = (hat: Hat, mood: Mood): string => {
       ? `<circle cx="${11 * P}" cy="${3.5 * P}" r="${P * 1.1}" fill="#22c55e"/><path d="M${10.5 * P} ${3.5 * P} l${P * 0.4} ${P * 0.4} l${P * 0.7} ${-P * 0.8}" stroke="#fff" stroke-width="0.9" fill="none" stroke-linecap="round"/>`
       : ''
 
-  return svg(CLAWD_W, CLAWD_H + 1, `<g transform="translate(0 1)"><g>${bob}${hatSvg}${bodySvg}${eyes}</g>${legs}${badge}</g>`)
+  return svg(CLAWD_W, CLAWD_H + 1, `<g transform="translate(0 1)"><g>${bob}${hatSvg}${bodySvg}${eyes}</g>${legs}${badge}</g>`, pixel / P)
 }
 
 // ---------------------------------------------------------------- server health

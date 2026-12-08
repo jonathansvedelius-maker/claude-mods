@@ -5,12 +5,11 @@ import type { Extra, Schedule, Task, TaskKind, TaskStatus, ToolSort } from '../t
 import type { Hat, Mood } from './live'
 import { BUSY_MS, QUIET_MS } from './live'
 import {
+  CARD_P,
   CLAWD_H,
   CLAWD_W,
   clawdSvg,
   meterSvg,
-  METER_H,
-  METER_W,
   ORBIT_SIZE,
   orbitSvg,
   PULSE_H,
@@ -43,6 +42,9 @@ const openDone = atom({ plugin: 'taskdeck', key: 'openDone' } as const, null)
 
 /** How long after a change a meter still plays its grow animation. */
 const ANIM_MS = 1500
+/** The context bar on an agent card's second line. */
+const SLIM_W = 40
+const SLIM_H = 4
 
 /** How far back the timeline reaches for finished jobs. */
 const WINDOW_MS = 5 * 60_000
@@ -891,12 +893,14 @@ export const register: Register = on => {
       )
     }
 
-    const mascot = (t: Task) => {
+    /** `pixel`: px to an art pixel; an agent card draws him at CARD_P. */
+    const mascot = (t: Task, pixel?: number) => {
       if (!hasMascot) return undefined
       if (Svg) {
+        const k = (pixel ?? CLAWD_W / 12) / (CLAWD_W / 12)
         return (
-          <Box key={`mascot-box-${t.id}`} flexShrink={0}>
-            <Svg key={`mascot-${t.id}`} source={clawdSvg(hatOf(t), moodOf(t))} alt={`Clawd, ${STATUS_LABEL[t.status]}`} width={CLAWD_W} height={CLAWD_H + 1} isInteractive />
+          <Box key={`mascot-box-${t.id}`} flexShrink={0} alignSelf="center">
+            <Svg key={`mascot-${t.id}`} source={clawdSvg(hatOf(t), moodOf(t), pixel)} alt={`Clawd, ${STATUS_LABEL[t.status]}`} width={Math.round(CLAWD_W * k * 10) / 10} height={Math.round((CLAWD_H + 1) * k * 10) / 10} isInteractive />
           </Box>
         )
       }
@@ -909,33 +913,6 @@ export const register: Register = on => {
       const x = more[t.id]
       if (t.kind !== 'agent' || (!x?.model && !x?.effort)) return undefined
       return `${x.model ? prettyModel(x.model) : 'inherited model'}${x.effort ? ` · ${x.effort}` : ''}`
-    }
-
-    /** Context fill as a small bar, and the run's estimated cost. */
-    const meter = (t: Task) => {
-      const x = more[t.id]
-      if (t.kind !== 'agent' || !x?.ctxMax) return undefined
-      const pct = ctxPct(x.ctxTokens ?? 0, x.ctxMax)
-      const tone = ctxTone(pct)
-      // Svg surfaces: a gradient bar that grows from the old value for a
-      // moment after the value changed. The terminal keeps its Box bar.
-      const m = seen[t.id]
-      const isMoving = m !== undefined && m.pct === pct && now - m.at < ANIM_MS
-      const bar = Svg
-        ? <Svg source={meterSvg(pct, isMoving ? m.from : pct, isMoving)} alt={`Context ${pct}% used`} width={METER_W} height={METER_H} isInteractive />
-        : (
-          <Box width={10} height={1} flexShrink={0} flexDirection="row" backgroundColor="#3f3f46">
-            {pct > 0 && <Box width={`${Math.max(10, pct)}%`} height={1} backgroundColor={tone} />}
-          </Box>
-        )
-      return (
-        <Box flexDirection="row" gap={1} overflow="hidden" {...(Svg ? { alignItems: 'center' as const } : {})}>
-          <Text dimColor>ctx</Text>
-          {bar}
-          <Text dimColor>{pct}%</Text>
-          {x.costUsd !== undefined && <Text dimColor>· ≈{fmtCost(x.costUsd)}</Text>}
-        </Box>
-      )
     }
 
     const health = (t: Task) => {
@@ -955,11 +932,72 @@ export const register: Register = on => {
       )
     }
 
-    const card = (t: Task) => {
-      const k = lookOf(t)
+    /** Context fill as a thin bar for the agent card's second line. */
+    const slimMeter = (t: Task) => {
       const x = more[t.id]
-      const kind = t.kind === 'agent' && t.detail ? t.detail : KIND_LABEL[k]
+      if (!x?.ctxMax) return undefined
+      const pct = ctxPct(x.ctxTokens ?? 0, x.ctxMax)
+      const m = seen[t.id]
+      const isMoving = m !== undefined && m.pct === pct && now - m.at < ANIM_MS
+      return (
+        <Box key={`ctx-${t.id}`} flexDirection="row" gap={1} flexShrink={0} {...(Svg ? { alignItems: 'center' as const } : {})}>
+          {Svg
+            ? <Svg source={meterSvg(pct, isMoving ? m.from : pct, isMoving, SLIM_W, SLIM_H)} alt={`Context ${pct}% used`} width={SLIM_W} height={SLIM_H} isInteractive />
+            : (
+              <Box width={6} height={1} flexShrink={0} flexDirection="row" backgroundColor="#3f3f46">
+                {pct > 0 && <Box width={`${Math.max(10, pct)}%`} height={1} backgroundColor={ctxTone(pct)} />}
+              </Box>
+            )}
+          <Text dimColor>{pct}%</Text>
+        </Box>
+      )
+    }
+
+    /** An agent in two lines: Clawd, name, cost, time and Stop; then what it is
+     * doing, its tool count and its context. Kind and model show on hover. */
+    const agentCard = (t: Task) => {
+      const x = more[t.id]
       const brain = brainOf(t)
+      const stopKey = `stop-${t.id}`
+      const facts = [t.detail, STATUS_LABEL[t.status], brain].filter(Boolean).join(' · ')
+      return (
+        <Box key={`card-${t.id}`} flexDirection="row" gap={1} borderStyle="round" borderColor={KIND_COLOR.agent} paddingX={1} flexGrow={1} overflow="hidden">
+          {mascot(t, CARD_P)}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+            <Box flexDirection="row" flexWrap="nowrap" gap={1}>
+              {!hasMascot && spinner(t)}
+              <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+                <Text bold wrap="truncate-end">{t.title}</Text>
+              </Box>
+              {x?.costUsd !== undefined && !isNarrow && <Text dimColor>≈{fmtCost(x.costUsd)} ·</Text>}
+              {clock(t)}
+              <Button key={stopKey} label={isArmed === stopKey ? 'Sure? Stop' : 'Stop'} variant={isArmed === stopKey ? 'primary' : undefined} plain dimColor={isArmed !== stopKey} onPress={stop(t)} />
+            </Box>
+            {/* nowrap: "thinking 12s" coming and going must not make the card a line taller */}
+            <Box flexDirection="row" flexWrap="nowrap" gap={1}>
+              <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+                <Text color={x?.activity ? undefined : 'subtle'} dimColor wrap="truncate-end">
+                  › {x?.activity ?? 'thinking…'}
+                </Text>
+              </Box>
+              {quiet(t)}
+              {(x?.tools ?? 0) > 0 && !isNarrow && <Text dimColor>{x?.tools} {x?.tools === 1 ? 'tool' : 'tools'}</Text>}
+              {slimMeter(t)}
+            </Box>
+            {facts && !isNarrow && (
+              <Box display="none" hover={{ display: 'flex' }} overflow="hidden" minWidth={0}>
+                <Text color={KIND_COLOR.agent} wrap="truncate-end">{facts}</Text>
+              </Box>
+            )}
+          </Box>
+        </Box>
+      )
+    }
+
+    const card = (t: Task) => {
+      if (t.kind === 'agent') return agentCard(t)
+      const k = lookOf(t)
+      const kind = KIND_LABEL[k]
       const stopKey = `stop-${t.id}`
       return (
         <Box key={`card-${t.id}`} flexDirection="row" gap={1} borderStyle="round" borderColor={KIND_COLOR[k]} paddingX={1} flexGrow={1} overflow="hidden">
@@ -980,32 +1018,17 @@ export const register: Register = on => {
               {LIVE_STATUS_COLOR[t.status]
                 ? <Text color={LIVE_STATUS_COLOR[t.status]}>· {STATUS_LABEL[t.status]}</Text>
                 : <Text dimColor>· {STATUS_LABEL[t.status]}</Text>}
-              {brain !== undefined && <Text color={KIND_COLOR.agent}>· {brain}</Text>}
               {t.port !== undefined && (Link
                 ? <Link href={`http://localhost:${t.port}`} label={`localhost:${t.port} ↗`} />
                 : <Text color={KIND_COLOR.server}>:{t.port}</Text>)}
             </Box>
-            {t.kind === 'agent' && (
-              // nowrap: a desktop row wraps by default, and "thinking 12s" coming
-              // and going would push the card a line taller and back
-              <Box flexDirection="row" flexWrap="nowrap" gap={1}>
-                <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
-                  <Text color={x?.activity ? undefined : 'subtle'} dimColor wrap="truncate-end">
-                    › {x?.activity ?? 'thinking…'}
-                  </Text>
-                </Box>
-                {quiet(t)}
-                {(x?.tools ?? 0) > 0 && <Text dimColor>{x?.tools} {x?.tools === 1 ? 'tool' : 'tools'}</Text>}
-              </Box>
-            )}
-            {meter(t)}
             {health(t)}
             {t.lastLine !== undefined && (
               <Box overflow="hidden" minWidth={0}>
                 <Text dimColor wrap="truncate-end">› {t.lastLine}</Text>
               </Box>
             )}
-            {t.detail !== undefined && t.detail !== t.title && t.kind !== 'agent' && (
+            {t.detail !== undefined && t.detail !== t.title && (
               // a hover needs a pointer and room: a narrow dock always shows the command
               isNarrow
                 ? (

@@ -525,6 +525,11 @@ test('svg Clawd: walks and blinks while running, breathes while waiting, still w
   }
   // the same arguments give the same drawing, so a redraw keeps the frame
   expect(clawdSvg('chef', 'run')).toBe(clawdSvg('chef', 'run'))
+  // an agent card draws him at 2 px an art pixel: 24 wide, same art and animation
+  const small = clawdSvg('chef', 'run', 2)
+  expect(small).toContain('width="24"')
+  expect(small).toContain('viewBox="0 0 30 28.5"')
+  expect(small).toContain('dur="0.42s"')
 })
 
 test('svg timeline: kind colours, status marks and run times, a live bar that grows, labels escaped', async () => {
