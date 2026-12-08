@@ -132,7 +132,9 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-<img src="docs/claude-mods.png" alt="Four of the mods in one Claude window: the aurora backdrop behind the chat, the env-preflight band and session-line row above the prompt, and the taskdeck pane on the right" width="100%">
+<img src="docs/claude-mods.png" alt="All five mods in one Claude window: the aurora backdrop behind the chat, the passalong offer, the env-preflight and session-line rows above the prompt, and the taskdeck pane on the right with its two-line agent cards" width="100%">
+
+<sub>Rendered from <a href="docs/claude-mods.html">docs/claude-mods.html</a>. Open it in Chrome at 1600 × 1000 and capture at 2× to update the picture.</sub>
 
 **[aurora-backdrop](aurora-backdrop)** · **[session-line](session-line)** · **[taskdeck](taskdeck)** · **[env-preflight](env-preflight)** · **[passalong](passalong)** · [MIT](LICENSE)
 
