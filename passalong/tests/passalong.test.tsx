@@ -317,3 +317,22 @@ test('cleaning and sealing', async () => {
   expect(sourcesIn([use('mcp__terminal-evil__x')] as never).join()).toBe('connectors')
   expect(sourcesIn([use('Read'), use('mcp__ccd_session__start_session')] as never).length).toBe(0)
 })
+
+for (const isRefused of [false, true]) {
+  test(`Compact here runs /compact${isRefused ? ', and the card is back when that is refused' : ''}`, async ($, on) => {
+    let runs = 0
+    on('command.run', { command: 'compact' } as never, () => {
+      runs++
+      if (isRefused) throw new Error('no')
+      return { text: 'Compacted' } as never
+    })
+    const w = engine(on)
+    await begin($)
+    w.state.set('run', { phase: 'offer', tokens: 260_000, project: 'p', title: '', words: 0, path: '', isDraft: false, note: '' })
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+    await ui.press({ key: 'compact' })
+    for (let i = 0; i < 20 && (!runs || (isRefused && !w.run_())); i++) await ui.find({ type: 'Text' })
+    expect(runs).toBe(1)
+    expect(w.run_()?.phase).toBe(isRefused ? 'offer' : undefined)
+  })
+}

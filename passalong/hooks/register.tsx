@@ -396,7 +396,17 @@ export const register: Register = on => {
   })
 }
 
+/**
+ * As if the user typed /compact: it waits for a running turn to end. Not
+ * `$.session.compact`, which the desktop app's sessions refuse.
+ */
 async function compact($: $) {
+  const r = await read($, runAtom)
+  const isBusy = (await $.session.info()).state?.status === 'busy'
   await dismiss($)
-  void $.session.compact().catch(() => $.ui.toast('Could not compact right now.'))
+  if (isBusy) $.ui.toast('Compacts when Claude is done.')
+  void $.command.run({ command: 'compact' }).catch(async (e: unknown) => {
+    $.ui.toast(`Could not compact: ${e instanceof Error ? e.message : String(e)}`)
+    await update($, runAtom, now => now ?? r)
+  })
 }

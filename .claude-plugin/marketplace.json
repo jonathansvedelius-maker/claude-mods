@@ -7,6 +7,6 @@
     { "name": "session-line", "source": "./session-line", "description": "A line above the prompt: context window use and a progress bar for the session's task list", "version": "0.2.0" },
     { "name": "taskdeck", "source": "./taskdeck", "description": "Live, animated deck of background work: subagents, background shells, dev servers and monitors", "version": "2.4.0" },
     { "name": "env-preflight", "source": "./env-preflight", "description": "VPN, login and last-deploy status for your environments in the band above the prompt; stops calls to an unreachable environment before they run", "version": "1.2.0" },
-    { "name": "passalong", "source": "./passalong", "description": "Writes a handoff of the whole chat and starts a new chat with it, in the same project. Offers itself when the chat gets long; /passalong at any time.", "version": "0.3.3" }
+    { "name": "passalong", "source": "./passalong", "description": "Writes a handoff of the whole chat and starts a new chat with it, in the same project. Offers itself when the chat gets long; /passalong at any time.", "version": "0.3.4" }
   ]
 }
