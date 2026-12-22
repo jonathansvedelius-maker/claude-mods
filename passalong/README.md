@@ -79,7 +79,9 @@
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-<img src="../docs/passalong.png" alt="Passalong above the prompt in three states: writing the handoff, ready to start, and handed over with the last flower in full bloom" width="100%">
+<img src="../docs/passalong.png" alt="Passalong above the prompt in four states, one row each: the offer with its buttons, writing the handoff, ready to start, and handed over with the flower in full bloom" width="100%">
+
+<sub>Rendered from <a href="../docs/passalong.html">docs/passalong.html</a>. Open it in Chrome at 760 × 232 and capture at 2× to update the picture.</sub>
 
 **[claude-mods](../README.md)**
 
