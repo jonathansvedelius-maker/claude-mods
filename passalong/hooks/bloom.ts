@@ -1,7 +1,6 @@
 // The flower of the relay: a bud at the first stop, in full bloom at the last.
 // Drawn with its foot at (0, 0). Petals are one shape turned about the flower's
-// heart, so opening is a turn of each petal. Colours come from variables, so a
-// flower still to come is the same drawing in grey.
+// heart, so opening is a turn of each petal.
 
 type Stage = {
   stem: number
@@ -72,10 +71,6 @@ export function flower(stage: number, x: number, y: number, mood: Mood = 'still'
     `<g transform="${neck}">${head}</g></g></g>`
   )
 }
-
-/** In grey: a flower still to come. */
-export const UNBORN =
-  '--petal:var(--ink3);--deep:var(--ink3);--pale:var(--ink3);--edge:var(--card);--heart:var(--card);--seed:var(--ink3);color:var(--ink3)'
 
 export const BLOOM_CSS =
   `svg { --petal: #f472b6; --deep: #db2777; --pale: #fbcfe8; --edge: #be185d55; --heart: #fbbf24; --seed: #b45309; }` +

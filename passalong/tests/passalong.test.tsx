@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Phase, Run } from '../types'
-import { drawRelay, pace } from '../hooks/draw'
+import { drawFlower, pace } from '../hooks/draw'
 import { clean, inspect, seal, sourcesIn } from '../hooks/guard'
 import { filesIn, newChatUrl, redact, slug, titleOf, unfence } from '../hooks/note'
 
@@ -181,11 +181,32 @@ test('draws on every surface in every phase', async ($, on) => {
   }
 })
 
-test('the drawing escapes text and is the same each time', async () => {
-  const r: Run = { phase: 'ready', tokens: 1, project: 'p', title: 'a&b <x>', words: 3, path: '', isDraft: false, note: '' }
-  expect(drawRelay(r, 600).source).toBe(drawRelay(r, 600).source)
-  expect(drawRelay(r, 600).source).toContain('a&amp;b')
-  expect(drawRelay(r, 600).source.includes('<x>')).toBe(false)
+test('a flower for every phase, the same each time, and none like the bud at the end', async () => {
+  for (const phase of ['offer', 'queued', 'reading', 'writing', 'saving', 'ready', 'starting', 'started', 'failed'] as Phase[]) {
+    expect(drawFlower(phase).source).toBe(drawFlower(phase).source)
+    expect(drawFlower(phase).height < 30).toBe(true)
+  }
+  expect(drawFlower('offer').source === drawFlower('started').source).toBe(false)
+})
+
+test('the title is text of its own, never markup in the drawing', async ($, on) => {
+  const w = engine(on)
+  await begin($)
+  w.state.set('run', { phase: 'ready', tokens: 1, project: 'p', title: 'a&b <x>', words: 3, path: '', isDraft: false, note: '' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect((await ui.find({ type: 'Text', text: /a&b/ } as never))?.text).toBe('a&b <x>')
+  expect(((await ui.find({ type: 'Svg' } as never)) as any).props.source.includes('<x>')).toBe(false)
+  await ui.unmount()
+})
+
+test('the offer says how full the chat is, in one row with its buttons', async ($, on) => {
+  const w = engine(on)
+  await begin($)
+  w.state.set('run', { phase: 'offer', tokens: 259_000, project: 'p', title: '', words: 0, path: '', isDraft: false, note: '' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect(await ui.find({ type: 'Text', text: /259k tokens/ } as never)).toBeDefined()
+  for (const key of ['write', 'compact', 'close']) expect(await ui.find({ key } as never)).toBeDefined()
+  await ui.unmount()
 })
 
 test('while writing, the time shows and a tick leaves the drawing alone', async ($, on) => {
@@ -196,7 +217,7 @@ test('while writing, the time shows and a tick leaves the drawing alone', async 
   for (const s of [3, 12]) {
     w.state.set('seconds', s)
     const ui = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
-    expect((await ui.find({ type: 'Text', text: /Claude is writing/ } as never))?.text).toContain(`${s} s of about 40 s`)
+    expect((await ui.find({ type: 'Text', text: /s of about/ } as never))?.text).toContain(`${s} s of about 40 s`)
     sources.push(((await ui.find({ type: 'Svg' } as never)) as any)?.props?.source)
     await ui.unmount()
   }
