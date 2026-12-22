@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Run } from '../types'
-import { badge, drawRelay, headline, isLive, pace } from './draw'
+import { badge, drawFlower, headline, isLive, pace } from './draw'
 import { clean, inspect, seal, sourcesIn } from './guard'
 import { asksIn, baseName, draftText, filesIn, handoffPrompt, newChatUrl, redact, slashes, slug, stampOf, titleOf, transcriptTail, unfence, type Facts } from './note'
 
@@ -22,6 +22,15 @@ const textAtom = atom({ plugin: 'passalong', key: 'text' } as const, '')
 const secondsAtom = atom({ plugin: 'passalong', key: 'seconds' } as const, 0)
 
 type $ = EngineInterface
+
+/** How the app's own text shows each tone. Only what asks for a look has a color. */
+const TONE = {
+  ok: { dimColor: true },
+  muted: { dimColor: true },
+  accent: { dimColor: true },
+  warn: { color: 'warning' },
+  fail: { color: 'error' },
+} as const
 
 // These start over on a reload.
 let offerFrom = OFFER_AT
@@ -350,29 +359,48 @@ export const register: Register = on => {
         <Box key="b" flexDirection="row">{close(r.phase === 'queued' ? 'Cancel' : 'Close')}</Box>
       ) : null
 
-    const [label] = badge(r)
+    const [label, tone] = badge(r)
     const isWritingNow = r.phase === 'writing'
     const seconds = isWritingNow ? await read($, secondsAtom) : 0
-    const table = $.ui.resolve(e)
-    const pic = drawRelay(r, (e.props.bodyColumns ?? 80) * 8)
-    const picture =
-      e.surface !== 'terminal' && 'Svg' in table ? (
-        <table.Svg source={pic.source} alt={pic.alt} width={pic.width} height={pic.height} isInteractive />
-      ) : (
-        <Text bold>
-          {headline(r)} · {label} → {r.project}
-        </Text>
-      )
+    const detail = isWritingNow ? pace(seconds, r.estimate ?? USUAL_SECONDS) : label
+    const note = r.note !== '' && <Text dimColor>{r.note}</Text>
 
-    return (
-      <Box flexDirection="column" alignItems="flex-start" gap={e.surface === 'terminal' ? 0 : 1}>
-        {below}
-        {picture}
-        <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center">
-          {isWritingNow && <Text>Claude is writing the handoff · {pace(seconds, r.estimate ?? USUAL_SECONDS)}</Text>}
-          {buttons}
-          {r.note !== '' && <Text dimColor>{r.note}</Text>}
+    if (e.surface === 'terminal') {
+      return (
+        <Box flexDirection="column" alignItems="flex-start">
+          {below}
+          <Text bold>
+            {headline(r)} · {label} → {r.project}
+          </Text>
+          <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center">
+            {isWritingNow && <Text>{detail}</Text>}
+            {buttons}
+            {note}
+          </Box>
         </Box>
+      )
+    }
+
+    const table = $.ui.resolve(e)
+    const pic = drawFlower(r.phase)
+
+    // What it says to the left, buttons to the right, on one row while they fit.
+    return (
+      <Box flexDirection="column" gap={1} alignItems="stretch">
+        {below}
+        <Box flexDirection="row" flexWrap="wrap" alignItems="center" justifyContent="space-between" columnGap={2} rowGap="xs" width="100%">
+          <Box flexDirection="row" alignItems="center" gap={1} flexShrink={1} minWidth={0}>
+            {'Svg' in table && <table.Svg source={pic.source} alt={`${headline(r)}. ${label}.`} width={pic.width} height={pic.height} isInteractive />}
+            <Text weight="semibold" wrap="truncate-end">
+              {headline(r)}
+            </Text>
+            <Text {...TONE[tone]} tabular>
+              {detail}
+            </Text>
+          </Box>
+          {buttons}
+        </Box>
+        {note}
       </Box>
     )
   }).catch(($, e, next) => next(e))
