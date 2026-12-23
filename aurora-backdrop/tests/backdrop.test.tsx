@@ -1,4 +1,4 @@
-import type { CommandRunInput, On } from 'claude-code'
+import type { CommandRunInput, On, ThemeResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { backdropName, lookFor, parseChoice } from '../hooks/register'
@@ -242,4 +242,47 @@ test('an attach leaves the theme alone when the backdrop is off', async ($, on) 
   await $.session.attach(ATTACH)
   expect(clears).toBe(before)
   expect(seen.attempts).toBe(0)
+})
+
+// Answers every set with `results` in turn, the last one standing, and keeps
+// what the mod writes to its status row.
+function undrawn(on: On, results: ThemeResult[], rows: (string | undefined)[]): void {
+  let sets = 0
+
+  on('theme.set', () => {
+    const value = results[Math.min(sets, results.length - 1)]!
+    sets += 1
+
+    return { value }
+  })
+  on('ui.status', (_, e) => {
+    rows.push(e.text)
+
+    return { value: undefined }
+  })
+}
+
+const WAITING: ThemeResult = { isDrawn: false, requestId: 'r1', reason: 'no attached client draws themes yet' }
+
+test('a look that only waits for the app to attach leaves the status row empty', async ($, on) => {
+  const rows: (string | undefined)[] = []
+
+  engine(on)
+  undrawn(on, [WAITING, { isDrawn: true, requestId: 'r1' }], rows)
+  on('session.attach', (_, e) => ({ clientId: e.clientId }))
+  await $.session.start({ ...START, surface: null })
+  await $.session.attach(ATTACH)
+
+  expect(rows.length).toBeGreaterThan(0)
+  expect(rows.filter(row => row !== undefined)).toEqual([])
+})
+
+test('any other reason a look is not drawn still shows in the status row', async ($, on) => {
+  const rows: (string | undefined)[] = []
+
+  engine(on)
+  undrawn(on, [{ isDrawn: false, reason: 'themes are turned off' }], rows)
+  await $.session.start(START)
+
+  expect(rows.at(-1)).toBe('themes are turned off')
 })

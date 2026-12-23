@@ -114,7 +114,11 @@ async function apply($: EngineInterface, name: string): Promise<void> {
   try {
     const set = await setLook($, name)
 
-    $.ui.status(set.isDrawn || isOff ? undefined : set.reason)
+    // An undrawn look with a request id only waits for an app to attach, which is
+    // normal at start and in a terminal, so it is not worth a status row.
+    const isWaiting = !set.isDrawn && set.requestId !== undefined
+
+    $.ui.status(set.isDrawn || isOff || isWaiting ? undefined : set.reason)
   } catch (error) {
     $.ui.toast(`Backdrop could not be drawn: ${error instanceof Error ? error.message : String(error)}`)
   }
