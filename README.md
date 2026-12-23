@@ -34,7 +34,7 @@
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║                             ░▒▓█ THE GOODS █▓▒░                              ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
-║ [01] AURORA-BACKDROP  ........................ v0.5.0                        ║
+║ [01] AURORA-BACKDROP  ........................ v0.5.1                        ║
 ║      A slow, drifting scene behind the conversation with a matching          ║
 ║      colour theme, light and dark. 8 scenes, switched with /backdrop.        ║
 ║      In the terminal it becomes an animated band above the prompt.           ║

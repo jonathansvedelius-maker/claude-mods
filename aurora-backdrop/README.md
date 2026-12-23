@@ -24,7 +24,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: aurora-backdrop                                            ║
-║ VERSION      ...: 0.5.0                                                      ║
+║ VERSION      ...: 0.5.1                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop + mobile (backdrop), terminal (band)   ║
 ║ FORMAT       ...: 8 scenes x light and dark theme                            ║
