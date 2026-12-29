@@ -474,25 +474,34 @@ const togglePane = async ($: $) => ((await isPaneUp($)) ? $.ui.close({ id: PANE 
 // The engine reports tokens, not money: the cost is an estimate from this
 // table, USD per million tokens (input, output, cache read, cache write).
 const PRICES: [RegExp, [number, number, number, number]][] = [
+  [/fable-5-2/, [8, 40, 0.2, 10]],
   [/fable/, [10, 50, 0.25, 12.5]],
-  [/opus-5-5/, [4, 20, 0.2, 5]],
+  [/opus-5-[56]/, [4, 20, 0.2, 5]],
   [/opus/, [5, 25, 0.5, 6.25]],
   [/sonnet/, [2, 10, 0.2, 2.5]],
-  [/haiku/, [1, 5, 0.1, 1.25]],
+  [/haiku-4/, [1, 5, 0.1, 1.25]],
+  [/haiku/, [0.1, 0.5, 0.01, 0.125]],
 ]
+// Haiku 5.5 costs five times as much when the prompt is over 100K tokens.
+const HAIKU_LONG: [number, number, number, number] = [0.5, 2.5, 0.05, 0.625]
 
 type Usage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
 
-const priceOf = (model: string) => PRICES.find(([re]) => re.test(model.toLowerCase()))?.[1] ?? [4, 20, 0.2, 5]
+const promptOf = (u: Usage) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)
+
+const isHaiku4 = (model: string) => /haiku-4/i.test(model)
+
+const priceOf = (model: string, u: Usage) =>
+  /haiku/i.test(model) && !isHaiku4(model) && promptOf(u) > 100_000 ? HAIKU_LONG : PRICES.find(([re]) => re.test(model.toLowerCase()))?.[1] ?? [4, 20, 0.2, 5]
 
 export const costOf = (model: string, u: Usage) => {
-  const [i, o, r, w] = priceOf(model)
+  const [i, o, r, w] = priceOf(model, u)
   return ((u.input_tokens || 0) * i + (u.output_tokens || 0) * o + (u.cache_read_input_tokens || 0) * r + (u.cache_creation_input_tokens || 0) * w) / 1e6
 }
 
 const sumOf = (u: Usage) => (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)
 
-export const windowOf = (model: string) => (/haiku/i.test(model) ? 200_000 : 1_000_000)
+export const windowOf = (model: string) => (isHaiku4(model) ? 200_000 : 1_000_000)
 
 // rounded to the cent first, so $9.995 reads $10, not $10.00; the nudge
 // keeps a half cent that floating point stores as 0.4999… rounding up
