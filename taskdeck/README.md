@@ -17,7 +17,7 @@
 ║                            ░▒▓█ RELEASE INFO █▓▒░                            ║
 ╟──────────────────────────────────────────────────────────────────────────────╢
 ║ MOD          ...: taskdeck                                                   ║
-║ VERSION      ...: 2.4.0                                                      ║
+║ VERSION      ...: 2.4.1                                                      ║
 ║ SUPPLIER     ...: jonathansvedelius-maker                                    ║
 ║ PLATFORM     ...: Claude Code desktop app, VS Code, mobile, terminal         ║
 ║ COMMAND      ...: /taskdeck                                                  ║

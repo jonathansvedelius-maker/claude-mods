@@ -409,9 +409,10 @@ test('a card clips what does not fit instead of spilling past its border', async
 test('cost is estimated from the price table and the context window fits the model', async () => {
   const u = { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
   expect(Math.round(costOf('claude-sonnet-5-5', u) * 100) / 100).toBe(3)
-  expect(Math.round(costOf('claude-haiku-5-5', u) * 100) / 100).toBe(1.5)
+  expect(Math.round(costOf('claude-haiku-4-5', u) * 100) / 100).toBe(1.5)
   expect(Math.round(costOf('claude-opus-5-5', u) * 100) / 100).toBe(6)
-  expect(windowOf('claude-haiku-5-5')).toBe(200_000)
+  expect(windowOf('claude-haiku-4-5')).toBe(200_000)
+  expect(windowOf('claude-haiku-5-5')).toBe(1_000_000)
   expect(windowOf('claude-sonnet-5-5')).toBe(1_000_000)
   expect(fmtCost(0.004)).toBe('<$0.01')
   expect(fmtCost(1.234)).toBe('$1.23')
@@ -422,14 +423,19 @@ test('cache tokens are priced, the table is read in order, and cost reads at its
   const cents = (n: number) => Math.round(n * 1000) / 1000
   const cache = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 }
   expect(cents(costOf('claude-sonnet-5-5', cache))).toBe(2.7)
-  // opus-5-5 is matched before the older opus row, fable has its own
+  // opus-5-5 and opus-5-6 are matched before the older opus row, fable has its own
   expect(cents(costOf('claude-opus-5-5', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(4)
+  expect(cents(costOf('claude-opus-5-6', { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 }))).toBe(24.2)
   expect(cents(costOf('claude-opus-4-1', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(5)
   expect(cents(costOf('claude-fable-5-1', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(10)
+  expect(cents(costOf('claude-fable-5-2', { input_tokens: 1_000_000, output_tokens: 1_000_000 }))).toBe(48)
+  // Haiku 5.5 has a lower rate up to a 100K prompt, cached tokens included
+  expect(cents(costOf('claude-haiku-5-5', { input_tokens: 100_000, output_tokens: 1_000_000 }))).toBe(0.51)
+  expect(cents(costOf('claude-haiku-5-5', { input_tokens: 0, output_tokens: 1_000_000, cache_read_input_tokens: 200_000 }))).toBe(2.51)
   // a model the table does not know falls back to the Opus 5.5 price
   expect(cents(costOf('some-new-model', { input_tokens: 1_000_000, output_tokens: 0 }))).toBe(4)
-  expect(windowOf('CLAUDE-HAIKU-5-5')).toBe(200_000)
-  expect(windowOf('haiku')).toBe(200_000)
+  expect(windowOf('CLAUDE-HAIKU-4-5')).toBe(200_000)
+  expect(windowOf('haiku')).toBe(1_000_000)
   expect(windowOf('unknown')).toBe(1_000_000)
   expect(fmtCost(0.004)).toBe('<$0.01')
   expect(fmtCost(0.01)).toBe('$0.01')
@@ -458,7 +464,7 @@ test('desktop draws an Svg spinner in the band and an Svg meter on an agent card
       answer: '',
       toolUses: [],
       stopReason: 'end_turn',
-      usage: { model: 'claude-haiku-5-5', input_tokens: 60_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      usage: { model: 'claude-haiku-5-5', input_tokens: 300_000, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
     } as never
   })
   await $.agent.spawn({ subagentType: 'Explore', prompt: 'p', description: 'Map the hooks' } as never)
